@@ -23,12 +23,13 @@ Without Make, run `go run ./cmd/agent-toolkit`. The first launch may download
 modules and a compatible toolchain. The TUI always runs current source.
 Redirected startup fails clearly before changing installations.
 
-Fresh setup starts with no provider selected and the starter skills preselected.
-Work through the settings pages and review the content changes before applying.
-Later launches open a management
-menu with Configure, Refresh installation, and Uninstall. Linked installations
-also offer Migrate linked installation. See the
-[TUI controls](docs/usage/tui.md).
+With no configured agents, Home offers Set up, Explore workflows, and Browse skills, with Set up
+selected. Choose Set up, select agents and skills, then review before applying.
+No agents or starter skills are preselected. Customize Settings afterward.
+Later launches open Home with Workflows, Skills, and Settings. Skills
+handles selection and refresh; Settings → Agents handles adding agents and toolkit removal.
+Linked-install migration and complete removal live under Settings → Agents → Maintenance.
+See the [TUI controls](docs/usage/tui.md).
 
 Local management is interactive. The former Bash scripts and the `install`,
 `install-cli`, `update`, and `uninstall` Make targets have been removed.
@@ -85,7 +86,7 @@ checkout and its saved `config/` state to run the manager. Provider-home
 overrides still select destinations.
 
 Legacy linked installations require their original checkout until you review
-and apply migration to owned copies. Configure, Refresh installation, and
+and apply migration to owned copies. Save and
 Uninstall refuse linked skills; use the separate migration action first.
 
 The TUI preserves:
@@ -172,7 +173,7 @@ review. Draft skills remain selectable; Development needs no eligibility change.
 
 1. Edit skill instructions and resources in the checkout without committing.
 2. Run `make run` or `go run ./cmd/agent-toolkit` from that checkout.
-3. Select skills during initial setup, or choose **Refresh installation** to use
+3. Select skills during initial setup, or open **Skills** and choose **Save** to use
    your saved selection and preferences.
 4. Review the change summary. Press `v` for paths, file diffs, and permission
    transitions; use Page Up and Page Down to inspect the details. Press `y` to apply; ↵, No, Esc, and
@@ -186,16 +187,16 @@ Binary changes show byte counts and SHA-256 checksums. Text excerpts are limited
 to 100 lines or 8192 bytes per file, with a visible truncation notice. Every
 changed path remains listed. Surrounding user guidance stays outside the review.
 
-Refresh preserves saved providers, skills, retained helpers, and guidance/output
-preferences. Source edits leave installed copies unchanged until apply. Removing
-a resource from a retained skill is a reviewed update. Removing whole skills or
-providers requires Configure. Missing state, unavailable saved skills, and
+Review uses the current selections and guidance/output preferences, including
+pending edits. Source edits leave installed copies unchanged until apply. Removing
+a resource from a retained skill is a reviewed update. Deselect skills in Skills
+or remove providers through Agents. Missing state, unavailable saved skills, and
 ownership conflicts also require attention before apply.
 
-Pull upstream changes separately with `git pull --ff-only` when wanted. Refresh
-itself reads current source and does not pull. A stale review requires another
-preview through **Refresh installation**, **Migrate linked installation**, or the
-preserved Configure/setup draft, as appropriate. A new preview never applies
+Pull upstream changes separately with `git pull --ff-only` when wanted. Review
+reads current source and does not pull. A stale review requires another
+preview through **Save** using the preserved draft, or through
+**Migrate linked installation**, as appropriate. A new preview never applies
 automatically. Installation rollback cannot undo checkout changes.
 
 Committed, eligible versioned snapshots for a later lifecycle workflow are

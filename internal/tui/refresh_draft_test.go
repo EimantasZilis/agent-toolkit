@@ -8,7 +8,7 @@ import (
 )
 
 func TestRefreshProtectsPendingDraft(t *testing.T) {
-	for _, key := range []string{"enter", "esc", "n", "d"} {
+	for _, key := range []string{"enter", "backspace", "esc", "n", "d"} {
 		t.Run(key, func(t *testing.T) {
 			m, b := readyModel(t, false)
 			m.page, m.cursor = managementPage, 1
@@ -28,8 +28,13 @@ func TestRefreshProtectsPendingDraft(t *testing.T) {
 				if strings.Join(b.calls, ",") != "preview" {
 					t.Fatal(b.calls)
 				}
-			} else if cmd != nil || !m.draft.Concise || m.cursor != 1 || m.refreshPending {
-				t.Fatal("cancel lost draft or focus")
+			} else {
+				if cmd != nil || !m.draft.Concise || m.cursor != 1 {
+					t.Fatal("prompt input lost draft or focus")
+				}
+				if m.refreshPending != (key != "esc") || m.unsaved != (key != "esc") {
+					t.Fatal("only Esc should go back from the prompt")
+				}
 			}
 		})
 	}

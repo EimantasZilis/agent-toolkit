@@ -91,7 +91,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 }
 
 func (s *Service) nativeNotice(c *catalog.Catalog, selected []string) (NativeOverlap, error) {
-	notice := NativeOverlap{Status: "unknown", Message: "Native plugins are managed separately; overlapping skills may appear more than once."}
+	notice := NativeOverlap{Status: "unknown"}
 	if s.NativeInventory == "" {
 		return notice, nil
 	}

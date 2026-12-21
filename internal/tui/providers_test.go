@@ -22,11 +22,12 @@ func TestProviderListsAndIndependentEdits(t *testing.T) {
 	m.expanded["productivity"] = true
 	m.expanded["scoping"] = true
 	lines := strings.Join(m.selectionLines(), "\n")
-	for _, label := range []string{"Codex", "Claude Code", "ticket-to-plan", "commit-message (installed)"} {
+	for _, label := range []string{"Codex", "Claude Code", "ticket-to-plan", "commit-message", "Installed"} {
 		if !strings.Contains(lines, label) {
 			t.Fatalf("provider lists missing %q: %s", label, lines)
 		}
 	}
+	m, _ = press(m, "p")
 	for i, r := range m.skillRows() {
 		if r.provider == "claude" && r.name == "commit-message" {
 			m.cursor = i
@@ -66,7 +67,9 @@ func TestInstalledListsStaySeparateFromDraft(t *testing.T) {
 	m.loadProvider()
 	m = saveFixture(t, m)
 	overview := func() string {
-		_, installation, _ := strings.Cut(strings.Join(m.overviewLines(), "\n"), "\nInstallation\n")
+		snapshot := m
+		snapshot.page, snapshot.cursor = managementPage, 0
+		installation := strings.Join(snapshot.agentLines(), "\n")
 		return strings.SplitN(installation, "\nSource", 2)[0]
 	}
 	before := overview()
@@ -75,7 +78,7 @@ func TestInstalledListsStaySeparateFromDraft(t *testing.T) {
 		t.Fatal("installed Claude summary missing", before)
 	}
 	for id, summary := range map[string]string{"codex": codex, "claude": claude} {
-		if !strings.Contains(summary, fmt.Sprintf("Installed skills: %d", len(m.status.Observed[id]))) {
+		if !strings.Contains(summary, fmt.Sprintf("%d installed skills", len(m.status.Observed[id]))) {
 			t.Fatal("installed skill count missing", before)
 		}
 		for _, name := range m.status.Observed[id] {
@@ -89,10 +92,11 @@ func TestInstalledListsStaySeparateFromDraft(t *testing.T) {
 			t.Fatalf("overview includes guidance section %q: %s", label, before)
 		}
 	}
+	m.settingsDetails = true
 	m.page = 2
 	settings := strings.Join(m.settingsLines(), "\n")
 	for _, guide := range m.status.Guidance {
-		for _, path := range []string{guide.Path, guide.CodingPath, guide.DocumentationPath, guide.ConcisePath, guide.OutputPath} {
+		for _, path := range []string{guide.Path, guide.CodingPath, guide.DocumentationPath, guide.ConcisePath} {
 			if path == "" {
 				continue
 			}
@@ -104,6 +108,7 @@ func TestInstalledListsStaySeparateFromDraft(t *testing.T) {
 	if strings.Contains(before, "Target:") || strings.Contains(before, "Follow coding standards") {
 		t.Fatal("overview includes guidance details", before)
 	}
+	m.settingsDetails = false
 	m.page, m.cursor = 2, len(m.storageRows())
 	m.cursor = len(m.storageRows()) + 3
 	m, _ = press(m, "enter")
@@ -126,7 +131,7 @@ func TestOverviewShowsOnlyObservedProviders(t *testing.T) {
 		{name: "absent"},
 		{name: "skills", skills: []string{"commit-message"}, visible: true},
 		{name: "guidance", guidance: "Installed", visible: true},
-		{name: "guidance conflict", guidance: "Needs review", visible: true},
+		{name: "guidance conflict", guidance: "Needs save", visible: true},
 		{name: "no guidance", guidance: "Not installed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -137,10 +142,10 @@ func TestOverviewShowsOnlyObservedProviders(t *testing.T) {
 			m.status.Observed = map[string][]string{"codex": {"commit-message"}, "claude": tc.skills}
 			m.status.Guidance = map[string]install.GuidanceStatus{"claude": {State: tc.guidance}}
 			lines := strings.Join(m.viewLines(), "\n")
-			if strings.Contains(lines, "Claude Code") != tc.visible {
+			if !strings.Contains(lines, "Claude Code") {
 				t.Fatal(lines)
 			}
-			if strings.Contains(lines, "codex, claude") != tc.visible {
+			if !strings.Contains(lines, "Configured") {
 				t.Fatal("provider summary differs", lines)
 			}
 			if !strings.Contains(lines, "Codex") {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/EimantasZilis/agent-toolkit/internal/install"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -60,7 +61,7 @@ func TestGlobalPathValidationDoesNotWrite(t *testing.T) {
 				t.Fatalf("missing=%t error=%v", missing, err)
 			}
 			next, cmd := press(m, "tab")
-			if cmd != nil || (next.page == workflowsPage) != tc.valid || len(b.calls) != 0 {
+			if cmd != nil || (next.page == 0) != tc.valid || len(b.calls) != 0 {
 				t.Fatal("path validation did not control continuation without backend I/O")
 			}
 		})
@@ -72,8 +73,15 @@ func TestFreshOutputRecommendationAndSavedLocal(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	for _, installed := range []bool{false, true} {
 		m := newModel(&fakeBackend{}, t.TempDir())
-		next, _ := m.Update(loadedMsg{installed: installed})
+		status := response{}
+		if installed {
+			status.Desired.Providers = []string{"codex"}
+		}
+		next, _ := m.Update(loadedMsg{installed: installed, status: status})
 		m = next.(model)
+		if !installed {
+			m, _ = press(m, "enter")
+		}
 		if m.globalOutput == installed || (m.draft.Output != "") == installed {
 			t.Fatal("fresh recommendation or saved repo-local preference lost")
 		}
@@ -124,7 +132,7 @@ func TestOutputEditingAndModes(t *testing.T) {
 		t.Fatal("cancel did not restore the path")
 	}
 	guidance := strings.Join(m.settingsLines(), "\n")
-	if !strings.Contains(guidance, "Applies to all LLMs.") || !strings.Contains(guidance, "<skill>/<branch>/") {
+	if !strings.Contains(guidance, "A shared storage policy helps agents find these files for later steps.") || !strings.Contains(guidance, "<skill>/<branch>/") {
 		t.Fatal("missing shared output guidance")
 	}
 	m.cursor = 0
@@ -145,7 +153,8 @@ func TestCreationConfirmationAndCancellation(t *testing.T) {
 				t.Fatal("missing directory was not staged")
 			}
 			m, _ = complete(m, cmd)
-			if !strings.Contains(m.dialogs[0].text, "Create the Markdown output directories?\n"+path) {
+			rows, _ := m.reviewTableRows(m.reviewItems(), 1000)
+			if !strings.Contains(strings.Join(rows, "\n"), path) && strings.Join(m.outputPathsToCreate, "") != path {
 				t.Fatal("missing creation confirmation")
 			}
 			m, cmd = press(m, key)
@@ -164,11 +173,12 @@ func TestBlankGlobalModeIsDirtyAndDiscardable(t *testing.T) {
 		t.Fatal("blank global mode lost its draft state")
 	}
 	m, _ = press(m, "backspace")
+	m, _ = press(m, "backspace")
 	if !m.unsaved {
 		t.Fatal("leaving a blank global mode skipped Save/Discard")
 	}
 	m, _ = press(m, "d")
-	if m.globalOutput || m.dirty() || m.page != -1 {
+	if m.globalOutput || m.dirty() || m.page != homePage {
 		t.Fatal("discard did not restore repo-local mode")
 	}
 }
@@ -212,7 +222,7 @@ func TestBackendOutputAndConcise(t *testing.T) {
 	m, cmd := press(m, "s")
 	m, _ = complete(m, cmd)
 	assertFile(t, filepath.Dir(path), false)
-	if m.err != "" || len(m.dialogs) < 2 {
+	if m.err != "" || len(m.dialogs) != 1 {
 		t.Fatalf("preview failed: %s", m.err)
 	}
 	m = saveFixture(t, m)
@@ -335,13 +345,19 @@ func TestViewportResizeLongListsAndDialogs(t *testing.T) {
 		}
 	}
 	m.width, m.height = 30, 8
-	m.dialogs = []dialog{{"Remove these skills?\n" + strings.Repeat("skill-name\n", 40) + "[y/N]"}}
+	m.dialogs = m.confirmations()
+	m.preview.Desired = clone(m.saved)
+	m.preview.Operations = []operation{{Provider: "codex", Name: "fixture", Action: "update", Path: strings.Repeat("/long-destination", 30)}}
+	m.preview.Changes = []install.ContentChange{{Provider: "codex", Name: "fixture", Lines: []string{strings.Repeat("+ changed content\n", 40)}}}
 	if !strings.Contains(m.View().Content, "[y/N]") {
 		t.Fatal("default choice is offscreen")
 	}
-	before := m.viewOffset()
+	m, _ = press(m, "pgdown")
+	if m.reviewScroll == 0 {
+		t.Fatal("long details cannot be scrolled")
+	}
 	m, _ = press(m, "pgup")
-	if m.viewOffset() >= before || !strings.Contains(m.View().Content, "pgup/pgdown") {
-		t.Fatal("long dialog cannot be scrolled")
+	if m.reviewScroll != 0 {
+		t.Fatal("cannot return to details start")
 	}
 }

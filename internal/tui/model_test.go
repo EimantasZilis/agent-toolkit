@@ -35,7 +35,7 @@ func (b *fakeBackend) Status(context.Context) (install.Status, error) {
 	return install.Status{}, b.record("status")
 }
 func (b *fakeBackend) Preview(_ context.Context, r install.Request) (install.Preview, error) {
-	return install.Preview{Request: r, Desired: r.Desired, Revision: "revision"}, b.record("preview")
+	return install.Preview{Request: r, Desired: r.Desired, Revision: "revision", Operations: []operation{{Provider: "codex", Action: "update", Name: "fixture"}}}, b.record("preview")
 }
 func (b *fakeBackend) Apply(context.Context, install.Preview, install.Confirmations) (install.Status, error) {
 	return install.Status{Installed: true, Desired: settings{Providers: []string{"codex"}, Concise: true}}, b.record("apply")
@@ -101,19 +101,23 @@ func TestWizardStagesAndAppliesOnce(t *testing.T) {
 func TestWizardEnterSelectsAndBackspaceReturns(t *testing.T) {
 	for _, page := range []int{0, 1, 2} {
 		m, b := readyModel(t, true)
-		m.catalog, m.page = selectionCatalog(), page
+		m.catalog, m.page = selectionCatalog(), route(page)
 		if page == 2 {
 			m.cursor, m.outputPath = 1, t.TempDir()
 		}
 		before := clone(m.draft)
-		m, cmd := press(m, "enter")
-		if cmd != nil || m.page != page || reflect.DeepEqual(m.draft, before) {
+		key := "enter"
+		if page == 1 {
+			key = "space"
+		}
+		m, cmd := press(m, key)
+		if cmd != nil || m.page != route(page) || reflect.DeepEqual(m.draft, before) {
 			t.Fatalf("page %d: Enter did not toggle the focused option in place", page)
 		}
 		selected := clone(m.draft)
 		if page > 0 {
 			m, cmd = press(m, "backspace")
-			if cmd != nil || m.page != page-1 || !reflect.DeepEqual(m.draft, selected) {
+			if cmd != nil || m.page != route(page-1) || !reflect.DeepEqual(m.draft, selected) {
 				t.Fatalf("page %d: Backspace did not return while preserving choices", page)
 			}
 		}
@@ -142,7 +146,7 @@ func TestDirtyDeparture(t *testing.T) {
 			if !m.unsaved || cmd != nil || !strings.Contains(visible, prompt) {
 				t.Fatal("missing exact unsaved prompt")
 			}
-			canceled, cmd := press(m, "backspace")
+			canceled, cmd := press(m, "esc")
 			if canceled.unsaved || !canceled.dirty() || cmd != nil {
 				t.Fatal("cancel lost draft")
 			}
@@ -150,7 +154,7 @@ func TestDirtyDeparture(t *testing.T) {
 			if m.dirty() {
 				t.Fatal("discard did not restore saved values")
 			}
-			if (key == "backspace" || key == "esc") && m.page != -1 {
+			if (key == "backspace" || key == "esc") && m.page != managementPage {
 				t.Fatal("did not navigate back")
 			}
 			if key != "backspace" && key != "esc" && cmd == nil {
@@ -203,12 +207,13 @@ func TestFreshSetupPromptsOnlyAfterEditing(t *testing.T) {
 	m := newModel(&fakeBackend{}, t.TempDir())
 	next, _ := m.Update(loadedMsg{catalog: selectionCatalog()})
 	m = next.(model)
+	m.beginInstallation()
 	m, _ = press(m, "enter")
 	m, cmd := press(m, "q")
 	if !m.unsaved || cmd != nil {
 		t.Fatal("fresh setup edit did not prompt")
 	}
-	m, _ = press(m, "backspace")
+	m, _ = press(m, "esc")
 	m, _ = press(m, "enter")
 	m, cmd = press(m, "q")
 	if m.unsaved || cmd == nil {
@@ -286,8 +291,8 @@ func TestRemovalConfirmationDeferredAndCanceled(t *testing.T) {
 			msg.response.Confirmation = true
 			next, _ := m.Update(msg)
 			m = next.(model)
-			if len(m.dialogs) != 2 {
-				t.Fatal("missing deferred removal confirmation")
+			if len(m.dialogs) != 1 {
+				t.Fatal("missing single review confirmation")
 			}
 			m, cmd = press(m, key)
 			if cmd != nil || !m.dirty() || len(m.dialogs) != 0 || strings.Join(b.calls, ",") != "preview" {

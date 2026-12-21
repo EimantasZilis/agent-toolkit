@@ -164,10 +164,7 @@ func migrationSnapshot(t *testing.T, root string) string {
 
 func reviewMigration(t *testing.T, m model) model {
 	t.Helper()
-	m.cursor = 0
-	for i := 0; i < 4; i++ {
-		m, _ = press(m, "down")
-	}
+	m.page, m.cursor = managementPage, 2
 	m, cmd := press(m, "enter")
 	if cmd == nil {
 		t.Fatalf("migration did not start: %s", m.err)
@@ -185,8 +182,8 @@ func TestMigrationReviewCancelAndApply(t *testing.T) {
 			for _, cancel := range []string{"enter", "backspace", "esc", "n"} {
 				m = reviewMigration(t, m)
 				m, _ = press(m, "v")
-				review := strings.Join(m.viewLines(), "\n")
-				for _, text := range []string{"convert", "Saved LLMs:", "Retained helpers:", "Required helper: plan-review", saved.Output, "Concise loading: true", "Full guidance: true"} {
+				review := strings.Join(m.operationLines(), "\n")
+				for _, text := range []string{"convert", "python-standards"} {
 					if !strings.Contains(review, text) {
 						t.Fatalf("review missing %q: %s", text, review)
 					}

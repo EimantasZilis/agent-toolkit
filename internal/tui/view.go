@@ -10,9 +10,18 @@ import (
 )
 
 func (m model) wrappedLines() []string {
+	if m.workflowVisible() || m.skillsPreviewVisible() || m.reviewVisible() {
+		width, _ := m.viewportSize()
+		return m.bodyRows(width)
+	}
 	lines := []string{}
+	if m.loaded && !m.help && len(m.dialogs) == 0 && !m.errorReview && !m.conflictReview &&
+		(m.page == homePage || m.page == settingsMenuPage || m.page == agentsSetupPage && m.workflowSetup) {
+		width, _ := m.viewportSize()
+		return m.bodyRows(width)
+	}
 	width, _ := m.viewportSize()
-	if m.loaded && m.page == managementPage && !m.help && !m.conflictReview && !m.errorReview && len(m.dialogs) == 0 {
+	if m.loaded && (m.page == managementPage || m.page == agentPage) && !m.help && !m.conflictReview && !m.errorReview && len(m.dialogs) == 0 {
 		return m.overviewRows(width)
 	}
 
@@ -28,24 +37,24 @@ func (m model) wrappedLines() []string {
 }
 
 func (m model) viewportSize() (width, height int) {
+	if m.fieldVisible() && (m.width < 20 || m.height < 10) {
+		return max(1, m.width), max(1, m.height-3)
+	}
 	// Omit the frame when it would leave no room for content.
 	if m.width < 5 || m.height < 6 {
-		return max(1, m.width), max(1, m.height)
+		return max(1, m.width), max(1, m.height-2)
 	}
-	width, height = m.width-4, m.height-8
+	width, height = m.width-4, m.height-7-m.inputHeight()
 	if m.width < 20 || m.height < 10 {
-		return max(1, m.width), max(1, m.height-1)
-	}
-	if m.skillDescriptionVisible() {
-		width, _ = m.skillPaneWidths()
-		if m.width < 110 {
-			height -= m.skillPanelHeight() + 1
-		}
+		return max(1, m.width), max(1, m.height-2)
 	}
 	return max(1, width), max(1, height)
 }
 
 func (m model) viewOffset() int {
+	if m.workflowVisible() || m.skillsPreviewVisible() || m.reviewVisible() {
+		return 0
+	}
 	lines := m.wrappedLines()
 	_, height := m.viewportSize()
 	limit := max(0, len(lines)-height)
@@ -56,17 +65,6 @@ func (m model) viewOffset() int {
 	for i, line := range lines {
 		if strings.HasPrefix(ansi.Strip(line), "> ") {
 			anchor = i
-		}
-		if m.editingPath && strings.Contains(line, "│") {
-			anchor = i
-		}
-	}
-	// Keep the resulting layout visible while changing LLM separation.
-	if m.page == 2 && !m.help && m.focusedSetting("split") {
-		for i, line := range lines {
-			if strings.HasPrefix(line, "Layout:") {
-				anchor = i
-			}
 		}
 	}
 	// Dialog choices and errors take priority over the selected page row.
@@ -87,14 +85,24 @@ func (m model) View() tea.View {
 	}
 	width, height := max(1, m.width), max(1, m.height)
 	if width < 20 || height < 10 {
+		if m.fieldVisible() {
+			v := tea.NewView(m.compactInputView(width, height))
+			v.AltScreen = true
+			return v
+		}
 		lines := m.bodyRows(width)
-		start := min(m.viewOffset(), max(0, len(lines)-max(1, height-1)))
-		end := min(len(lines), start+max(1, height-1))
+		bodyHeight := max(0, height-2)
+		start := min(m.viewOffset(), max(0, len(lines)-bodyHeight))
+		end := min(len(lines), start+bodyHeight)
 		content := strings.Join(lines[start:end], "\n")
+		if content != "" {
+			content = "\n" + content
+		}
+		content = m.navigationHeader(width) + content
 		if height > 1 {
-			shortcuts := "pgup/pgdown · y confirm · Esc back"
-			if len(m.dialogs) > 0 {
-				shortcuts = "[y/N] · " + shortcuts
+			shortcuts := m.shortcuts()
+			if len(m.dialogs) > 0 && len(m.reviewItems()) > 0 {
+				shortcuts = quitShortcuts("[y/N] · "+m.pageShortcuts(), width)
 			}
 			content += "\n" + m.style(padLine(shortcuts, width), "muted")
 		}
@@ -104,22 +112,7 @@ func (m model) View() tea.View {
 	}
 	inner := width - 4
 	bodyWidth := inner
-	showDescription := m.skillDescriptionVisible()
-	split := width >= 110 && showDescription
-	_, descriptionWidth := m.skillPaneWidths()
-	if split {
-		bodyWidth, _ = m.skillPaneWidths()
-	}
-	bodyHeight := height - 8
-	if showDescription && !split {
-		bodyHeight -= m.skillPanelHeight() + 1
-	}
-	bodyHeight = max(1, bodyHeight)
-	var description []string
-	if split {
-		description = m.skillDescriptionRows(descriptionWidth)
-		description = clippedRows(description, bodyHeight, descriptionWidth)
-	}
+	bodyHeight := max(1, height-7-m.inputHeight())
 	rows := m.bodyRows(bodyWidth)
 	start := min(m.scroll, max(0, len(rows)-bodyHeight))
 	if !m.manualScroll {
@@ -129,51 +122,30 @@ func (m model) View() tea.View {
 				anchor = i
 			}
 		}
-		if m.page == 2 && !m.help && len(m.dialogs) == 0 && m.focusedSetting("split") {
-			for i, row := range rows {
-				if strings.HasPrefix(ansi.Strip(row), "Layout:") {
-					anchor = i
-				}
-			}
-		}
 		start = min(max(0, anchor-bodyHeight+2), max(0, len(rows)-bodyHeight))
+	}
+	if m.workflowVisible() || m.skillsPreviewVisible() || m.reviewVisible() {
+		start = 0
 	}
 	border := m.style("│", "muted")
 	rule := func(left, right string) string { return m.style(left+strings.Repeat("─", width-2)+right, "muted") }
 	line := func(text string) string { return border + " " + padLine(text, inner) + " " + border }
-	out := []string{rule("╭", "╮"), line(m.style("agent-toolkit", "title") + " · " + m.screenTitle()), line(m.tabs(inner)), rule("├", "┤")}
+	top, bottom := rule("├", "┤"), rule("├", "┤")
+	out := []string{rule("╭", "╮"), line(m.navigationHeader(inner)), top}
 	for i := 0; i < bodyHeight; i++ {
 		text := ""
 		if start+i < len(rows) {
 			text = rows[start+i]
 		}
-		if split {
-			detail := ""
-			if i < len(description) {
-				detail = description[i]
-			}
-			text = padLine(text, bodyWidth) + " " + border + " " + padLine(detail, descriptionWidth)
-		}
 		out = append(out, line(text))
-	}
-	if showDescription && !split {
-		out = append(out, rule("├", "┤"))
-		panel := clippedRows(m.skillDescriptionRows(inner), m.skillPanelHeight(), inner)
-		for i := 0; i < m.skillPanelHeight(); i++ {
-			text := ""
-			if i < len(panel) {
-				text = panel[i]
-			}
-			out = append(out, line(text))
-		}
 	}
 
 	status := "Saved configuration"
 	if m.wizard {
-		status = "Setup · Choose agents, skills, output, and guidance"
+		status = "Setup · Agents → Skills → Review"
 	}
 	if m.dirty() {
-		status = m.style("Draft changed · Installed files unchanged", "accent")
+		status = "Installed files unchanged"
 	}
 	if m.notice != "" {
 		status = m.style(terminalText(m.notice), "notice")
@@ -184,9 +156,18 @@ func (m model) View() tea.View {
 	if m.dirty() {
 		status = m.style("Unsaved configuration · ", "accent") + status
 	}
-	if len(m.dialogs) > 0 {
+	if m.page == skillsPage && !m.help && m.err == "" && len(m.dialogs) == 0 {
+		status = m.skillStatus()
+	}
+	if len(m.dialogs) > 0 && len(m.reviewItems()) == 0 {
+		status = "Nothing applied"
+	} else if len(m.dialogs) > 0 {
 		prompt := strings.TrimSuffix(strings.Split(m.dialogs[0].text, "\n")[0], " [y/N]")
 		status = m.style(ansi.Truncate(terminalText(prompt), max(1, inner-7), "…")+" [y/N]", "accent")
+		if m.reviewVisible() {
+			confirmation := " · Apply? [y/N]"
+			status = ansi.Truncate(m.reviewStatus(), max(1, inner-ansi.StringWidth(confirmation)), "…") + m.style(confirmation, "accent")
+		}
 	}
 	if m.busy {
 		status = "Working… Please wait for the operation to finish."
@@ -194,107 +175,194 @@ func (m model) View() tea.View {
 	if start > 0 || start+bodyHeight < len(rows) {
 		status += fmt.Sprintf(" · %d–%d/%d", start+1, min(start+bodyHeight, len(rows)), len(rows))
 	}
-	out = append(out, rule("├", "┤"), line(status), line(m.style(m.shortcuts(), "muted")), rule("╰", "╯"))
+	out = append(out, bottom)
+	if m.fieldVisible() {
+		for _, field := range m.filterRows(inner) {
+			out = append(out, line(field))
+		}
+		out = append(out, rule("├", "┤"))
+	}
+	shortcuts := m.shortcuts()
+	if m.inputActive() {
+		shortcuts = m.inputShortcuts(inner)
+	}
+	out = append(out, line(status), line(m.style(shortcuts, "muted")), rule("╰", "╯"))
 	v := tea.NewView(strings.Join(out, "\n"))
 	v.AltScreen = true
 	return v
 }
 
-func (m model) screenTitle() string {
-	if !m.loaded {
-		return "Loading"
+func (m model) navigationHeader(width int) string {
+	// On very narrow terminals, reserve the row for the current page.
+	title := ""
+	if width >= 32 {
+		title = m.style("agent-toolkit: ", "title")
+		width -= ansi.StringWidth(title)
 	}
-	if m.skillDetails {
-		return "Skill details"
-	}
-	if m.errorReview {
-		return "Operation error"
-	}
-	if m.conflictReview {
-		return "Installation blocked"
-	}
-	if len(m.dialogs) > 0 {
-		return "Review changes"
-	}
-	if m.page == workflowsPage {
-		return "Workflows"
-	}
-	if m.page == managementPage {
-		return "Overview"
-	}
-	if m.page >= 0 && m.page < len(pageNames) {
-		return pageNames[m.page]
-	}
-	return "Configuration"
-}
 
-func (m model) tabs(width int) string {
-	if len(m.dialogs) > 0 {
-		if m.reviewDetails {
-			return m.style("Summary", "muted") + "   " + m.style("[Details]", "selected")
+	path := m.style(terminalText(m.breadcrumb()), "muted")
+	// Keep the current page visible when its ancestors exceed the header width.
+	if length := ansi.StringWidth(path); length > width {
+		parts := strings.Split(m.breadcrumb(), " › ")
+		current := terminalText(parts[len(parts)-1])
+		if ansi.StringWidth(current) <= width && ansi.StringWidth(current)+2 > width {
+			return title + m.style(current, "muted")
 		}
-		return m.style("[Summary]", "selected") + "   " + m.style("Details", "muted")
+		prefix := ansi.Truncate("… ", width, "")
+		return title + ansi.TruncateLeft(path, length-width+ansi.StringWidth(prefix), prefix)
 	}
-	names := []string{"Overview", "Agents", "Skills", "Global settings", "Workflows"}
-	if width < 60 {
-		names = []string{"Home", "Agents", "Skills", "Settings", "Workflows"}
-	}
-	pages := []int{managementPage, 0, 1, 2, workflowsPage}
-	tabs := []string{}
-	for i, name := range names {
-		text := fmt.Sprintf("%d %s", i+1, name)
-		if m.page == pages[i] {
-			text = m.style("["+text+"]", "selected")
-		} else {
-			text = m.style(text, "muted")
-		}
-		tabs = append(tabs, text)
-	}
-	return strings.Join(tabs, "  ")
+	return title + path
 }
 
 func (m model) shortcuts() string {
-	if m.editingSearch {
-		return "Type search · Enter accept · Esc restore · Ctrl+u clear"
+	width := max(1, m.width-4)
+	if m.width < 20 || m.height < 10 {
+		width = max(1, m.width)
 	}
-	if m.skillDetails {
-		return "↑↓ / PgUp/PgDn scroll · Enter/Esc/v back · q quit"
+	return quitShortcuts(m.pageShortcuts(), width)
+}
+
+func quitShortcuts(text string, width int) string {
+	return footerShortcuts(text, "q Quit", width)
+}
+
+func footerShortcuts(text, quit string, width int) string {
+	if width < ansi.StringWidth(quit)+3 {
+		return ansi.Truncate(quit, width, "")
 	}
+	text = ansi.Truncate(text, width-ansi.StringWidth(quit)-3, "…")
+	if text == "" {
+		return quit
+	}
+	return text + " · " + quit
+}
+
+func (m model) pageShortcuts() string {
 	if m.busy {
 		return "Applying or rolling back · Input paused"
+	}
+	if !m.loaded {
+		return "r retry"
 	}
 	if m.help {
 		return "? / Esc close help"
 	}
+	if m.conflictReview || m.errorReview {
+		return "↑↓ / PgUp/PgDn scroll · Enter/Esc back"
+	}
+	if len(m.dialogs) > 0 {
+		return m.reviewShortcuts()
+	}
+	if m.page == homePage && !m.help && !m.unsaved {
+		return "↑↓ move · Enter open · ? help"
+	}
+	if m.page == managementPage || m.page == agentPage {
+		if m.page == managementPage {
+			return "↑↓ move · Enter select · v paths · ? help · Esc back"
+		}
+		return "↑↓ move · Enter select · ? help · Esc back"
+	}
+
+	if m.editingSearch {
+		return "Type search · Enter accept · Esc restore"
+	}
 	if m.editingPath {
 		return "Enter accept · Esc restore · Ctrl+u clear"
 	}
-	if m.conflictReview || m.errorReview {
-		return "↑↓ / PgUp/PgDn scroll · Enter/Esc back · q quit"
-	}
-	if len(m.dialogs) > 0 {
-		if m.reviewDetails {
-			return "pgup/pgdown scroll · v summary · y confirm · Enter/Esc cancel"
+	if m.page == workflowsPage {
+		if m.workflowOpen {
+			if len(m.saved.Providers) == 0 {
+				if m.width < 64 {
+					return "↑↓ step · Esc back"
+				}
+				return "↑↓ step · ? help · Esc back"
+			}
+			if m.width < 64 {
+				return "↑↓ step · ↵ setup · Esc"
+			}
+			return "↑↓ step · Enter set up skills · Esc back"
 		}
-		return "v view details · y confirm · Enter/Esc cancel"
+		return "↑↓ move · Enter open · ? help · Esc back"
 	}
-	if m.page == 1 {
-		return "↑↓ move · Space toggle · / search · f filter · v details · a all · s review"
+	if m.workflowSetup && m.page == agentsSetupPage {
+		return "↑↓ move · Enter open skills · ? help · Esc back"
 	}
-	return "↑↓ move · Enter select · Tab section · s review · ? help · q quit"
+	if m.page == skillsPage {
+		if m.catalogOnly {
+			return "↑↓ move · / search · Esc back"
+		}
+		return m.skillsHelp()
+	}
+
+	if m.page == settingsPage {
+		action := "Enter select"
+		if m.focusedSetting("path") {
+			action = "Enter edit path"
+		}
+		paths := ""
+		if m.wizard || m.settingsGroup != "storage" {
+			paths = " · v paths"
+		}
+		return "↑↓ move · " + action + paths + " · s save · ? help · Esc back"
+	}
+	if m.page == settingsMenuPage {
+		return "↑↓ move · Enter open · ? help · Esc back"
+	}
+	if m.page == setupReviewPage {
+		return "Tab next page · s Save · ? help · Esc back"
+	}
+	tabs := ""
+	if m.wizard {
+		tabs = " · Tab next page"
+	}
+	return "↑↓ move · Enter select" + tabs + " · s Save · ? help · Esc back"
 }
 
 func (m model) bodyRows(width int) []string {
-	if m.loaded && m.page == managementPage && !m.help && !m.conflictReview && !m.errorReview && len(m.dialogs) == 0 {
+	if m.reviewVisible() {
+		return m.reviewRows(width)
+	}
+	if m.skillsPreviewVisible() {
+		return m.skillsRows(width)
+	}
+	return m.pageRows(width)
+}
+
+func (m model) pageRows(width int) []string {
+	if m.loaded && m.page == homePage && !m.help && !m.unsaved && !m.errorReview && !m.conflictReview && len(m.dialogs) == 0 {
+		return m.menuTableRows(m.homeLines(), width, "Action")
+	}
+
+	if m.workflowVisible() {
+		return m.workflowRows(width)
+	}
+	if m.loaded && (m.page == managementPage || m.page == agentPage) && !m.help && !m.conflictReview && !m.errorReview && len(m.dialogs) == 0 {
 		return m.overviewRows(width)
 	}
 	lines := m.viewLines()
-	if m.help {
-		lines = []string{"Keyboard help", "", "Tab / Shift+Tab: next / previous section", "1–5: jump to a section", "Up / Down: move between rows", "Space / Enter: toggle selection", "Left / Right: collapse / expand a category", "a: select or deselect all skills, including hidden skills", "/: search skills for the focused agent", "f: cycle All / Installed / Selected", "s: review configuration", "v: switch review summary and details", "Page Up / Page Down: scroll", "q: quit · unsaved changes are protected"}
+	if m.loaded && !m.help && len(m.dialogs) == 0 && !m.errorReview && !m.conflictReview &&
+		(m.page == settingsMenuPage || m.page == agentsSetupPage && m.workflowSetup) {
+		return m.menuTableRows(lines, width, "Action")
 	}
+	if m.help {
+		lines = m.helpLines()
+	}
+
 	rows := []string{}
 	for index, text := range lines {
 		for _, line := range strings.Split(text, "\n") {
+			if !m.help && len(m.dialogs) == 0 && !m.errorReview && !m.conflictReview {
+				if m.page == settingsPage || m.page == agentsSetupPage {
+					if table, ok := m.guidanceTableRows(line, width); ok {
+						rows = append(rows, table...)
+						continue
+					}
+				}
+				if description, ok := m.descriptionRows(line, width); ok {
+					rows = append(rows, description...)
+					continue
+				}
+			}
 			line = terminalText(line)
 			line = m.contentLine(line, width, index == 0)
 			rows = append(rows, strings.Split(ansi.Hardwrap(line, width, true), "\n")...)
@@ -353,36 +421,26 @@ func (m model) contentLine(line string, width int, heading bool) string {
 		return m.style(line, "notice")
 	case strings.Contains(line, "[y/N]"):
 		return m.style(line, "accent")
-	case !m.help && len(m.dialogs) == 0 && m.page == 2 && (line == "  Codex" || line == "  Claude Code"):
+	case !m.help && len(m.dialogs) == 0 && m.page == settingsPage && (line == "  Codex" || line == "  Claude Code"):
 		return m.style(line, "heading")
-	case !m.help && len(m.dialogs) == 0 && m.page == 2 && (strings.HasPrefix(line, "  Installed guidance:") || strings.HasPrefix(line, "Applies ") || strings.HasPrefix(line, "Changing location ") || strings.HasPrefix(line, "Turning off ")):
+	case !m.help && len(m.dialogs) == 0 && m.page == settingsPage && (strings.HasPrefix(line, "  Installed guidance:") || strings.HasPrefix(line, "Applies ") || strings.HasPrefix(line, "Skills save ") || strings.HasPrefix(line, "Changing location ") || strings.HasPrefix(line, "Turning off ")):
 		return m.style(line, "muted")
 	case !m.help && len(m.dialogs) == 0 && (line == "Codex" || line == "Claude Code"):
 		return m.sectionHeading(line, width)
-	case !m.help && len(m.dialogs) == 0 && m.page == 2 && (line == "Artifact storage" || line == "Agent guidance"):
+	case !m.help && len(m.dialogs) == 0 && m.page == settingsPage && (line == "Markdown storage" || line == "Global settings"):
 		return m.sectionHeading(line, width)
+	case !m.help && m.page == skillsPage && strings.Contains(line, "Skill / category"):
+		return m.style(line, "muted")
 	case heading:
 		return m.sectionHeading(line, width)
-	case len(m.dialogs) > 0 && m.reviewDetails:
-		switch {
-		case strings.HasPrefix(line, "    +"):
-			return m.style(line, "notice")
-		case strings.HasPrefix(line, "    -"):
-			return m.style(line, "error")
-		case line == "Content changes (guidance shows managed blocks only):":
-			return m.sectionHeading(line, width)
-		case line != "" && !strings.HasPrefix(line, " "):
-			if key, value, ok := strings.Cut(line, ": "); ok {
-				return m.style(key+": ", "muted") + m.style(value, "value")
-			}
-			return m.style(line, "heading")
-		default:
-			return m.style(line, "muted")
-		}
+	case !m.help && len(m.dialogs) == 0 &&
+		(m.page == homePage || m.page == settingsMenuPage) &&
+		strings.HasPrefix(line, "    "):
+		return m.style(line, "muted")
 	case strings.HasPrefix(line, "> "):
 		return m.style(line+strings.Repeat(" ", max(0, min(width, 56)-ansi.StringWidth(line))), "selected")
 	}
-	if !m.help && len(m.dialogs) == 0 && m.page == 2 && strings.HasPrefix(line, "    ") && !strings.HasPrefix(strings.TrimSpace(line), "Path: ") && !strings.Contains(line, "[x]") && !strings.Contains(line, "[ ]") {
+	if !m.help && len(m.dialogs) == 0 && m.page == settingsPage && strings.HasPrefix(line, "    ") && !strings.HasPrefix(strings.TrimSpace(line), "Path: ") && !strings.Contains(line, "[x]") && !strings.Contains(line, "[ ]") {
 		return m.style(line, "muted")
 	}
 	if !m.help && len(m.dialogs) == 0 && strings.HasPrefix(line, "  ") {
@@ -411,7 +469,7 @@ func (m model) contentLine(line string, width int, heading bool) string {
 			return m.style(line, "value")
 		}
 	}
-	if key, value, ok := strings.Cut(line, ": "); ok && (m.help || len(m.dialogs) > 0 || strings.HasPrefix(strings.TrimSpace(line), "Path: ") || m.page == 3) {
+	if key, value, ok := strings.Cut(line, ": "); ok && (m.help || len(m.dialogs) > 0 || strings.HasPrefix(strings.TrimSpace(line), "Path: ") || m.page == setupReviewPage) {
 		return m.style(key+": ", "muted") + m.style(value, "value")
 	}
 	return m.style(line, "muted")
@@ -424,97 +482,6 @@ func clippedRows(rows []string, height, width int) []string {
 	rows = append([]string(nil), rows[:height]...)
 	rows[height-1] = ansi.Truncate(rows[height-1], max(0, width-1), "") + "…"
 	return rows
-}
-
-func (m model) skillPaneWidths() (list, description int) {
-	inner := max(1, m.width-4)
-	if m.width >= 110 {
-		list = min(56, inner/2)
-		return list, inner - list - 3
-	}
-	return inner, 0
-}
-
-func (m model) skillPanelHeight() int {
-	return min(5, max(4, (m.height-8)/2))
-}
-
-func (m model) focusedSkillName() string {
-	rows := m.skillRows()
-	if m.cursor < 0 || m.cursor >= len(rows) {
-		return ""
-	}
-	return rows[m.cursor].name
-}
-
-func (m model) focusedSkillDescription() string {
-	for _, item := range m.catalog.Skills {
-		if item.Name == m.focusedSkillName() && strings.TrimSpace(item.Description) != "" {
-			return item.Description
-		}
-	}
-	return "No description available."
-}
-
-func (m model) skillDescriptionRows(width int) []string {
-	description := m.focusedSkillDescription()
-	// Escape metadata before adding our own ANSI styles or wrapping it.
-	text := strings.Join(strings.Fields(terminalText(description)), " ")
-	wrapped := strings.Split(ansi.Wrap(text, width, ""), "\n")
-	out := []string{m.sectionHeading("Description", width), ""}
-	for _, row := range wrapped {
-		out = append(out, m.style(row, "value"))
-	}
-	return out
-}
-
-func (m model) skillDescriptionVisible() bool {
-	if m.height < 14 || m.page != 1 || m.unsaved || m.skillDetails || m.conflictReview || m.errorReview || m.help || len(m.dialogs) > 0 {
-		return false
-	}
-	return m.focusedSkillName() != ""
-}
-
-func (m model) unsavedOverlay(background string) string {
-	width, height := max(1, m.width), max(1, m.height)
-	boxWidth := min(72, width)
-	innerWidth := max(1, boxWidth-4)
-	text := "Unsaved changes\n\n" + unsavedPrompt + "\n\nEsc/⌫: keep editing"
-	if m.refreshPending {
-		text = "Unsaved configuration\n\nRefresh uses saved settings.\n[d] Discard draft and refresh\nEnter/Esc: return to editing"
-	}
-	rows := strings.Split(ansi.Hardwrap(text, innerWidth, true), "\n")
-	if len(rows)+2 > height {
-		text = "Save changes?\ns save / d discard\nEsc/⌫: keep editing"
-		if m.refreshPending {
-			text = "Discard draft and refresh?\nd discard and refresh\nEnter/Esc: keep editing"
-		}
-		rows = strings.Split(ansi.Hardwrap(text, innerWidth, true), "\n")
-	}
-
-	box := []string{}
-	if boxWidth >= 6 && height >= 5 {
-		box = append(box, m.style("╭"+strings.Repeat("─", boxWidth-2)+"╮", "heading"))
-		for i, line := range rows[:min(len(rows), height-2)] {
-			box = append(box, m.style("│ ", "heading")+padLine(m.contentLine(line, innerWidth, i == 0), innerWidth)+m.style(" │", "heading"))
-		}
-		box = append(box, m.style("╰"+strings.Repeat("─", boxWidth-2)+"╯", "heading"))
-	} else {
-		boxWidth = width
-		rows = strings.Split(ansi.Hardwrap("s save / d discard / Esc/⌫ cancel", width, true), "\n")
-		box = rows[:min(len(rows), height)]
-	}
-
-	left, top := (width-boxWidth)/2, (height-len(box))/2
-	canvas := strings.Split(background, "\n")
-	for len(canvas) < height {
-		canvas = append(canvas, "")
-	}
-	for i, line := range box {
-		base := padLine(canvas[top+i], width)
-		canvas[top+i] = ansi.Cut(base, 0, left) + m.style(padLine(line, boxWidth), "panel") + ansi.Cut(base, left+boxWidth, width)
-	}
-	return strings.Join(canvas[:height], "\n")
 }
 
 func padLine(line string, width int) string {
@@ -534,6 +501,10 @@ func (m model) style(text, role string) string {
 		style = style.Background(lipgloss.Color(theme.selectedBG))
 	case "value":
 		style = style.Bold(true)
+	case "example-prompt":
+		style = style.Italic(true).Background(lipgloss.Color(theme.promptBG))
+	case "example-prompt-rule":
+		style = style.Foreground(lipgloss.Color(theme.muted)).Background(lipgloss.Color(theme.promptBG))
 	case "selected":
 		style = style.Bold(true).Foreground(lipgloss.Color(theme.selectedFG)).
 			Background(lipgloss.Color(theme.selectedBG))
@@ -547,4 +518,60 @@ func (m model) style(text, role string) string {
 		style = style.Foreground(lipgloss.Color(theme.muted))
 	}
 	return style.Render(text)
+}
+
+func (m model) skillsHelp() string {
+	actions := []string{"/ search", "s save"}
+	paneWidth, paneHeight := m.viewportSize()
+	_, _, pw, ph := skillsPaneSize(paneWidth, paneHeight)
+	if len(m.skillDescriptionRows(pw)) > ph {
+		actions = append(actions, "PgUp/PgDn description")
+	}
+	if len(m.skillAgents()) > 1 {
+		actions = append(actions, "p agent")
+	}
+	if strings.TrimSpace(m.searches[m.provider()]) != "" {
+		actions = append([]string{"c clear filter"}, actions...)
+	}
+	rows := m.skillRows()
+	if len(rows) > 0 {
+		r := rows[min(m.cursor, len(rows)-1)]
+		names := r.members
+		if r.name != "" {
+			names = []string{r.name}
+		}
+		editable := len(m.workflowEditableSkills(names)) > 0
+		if r.name != "" && (m.selected()[r.name] == "required" || m.selected()[r.name] == "automatic") {
+			editable = false
+		}
+		if r.category != "" {
+			actions = append(actions, "Enter expand/collapse")
+		}
+		if editable && r.name != "" {
+			actions = append(actions, "Enter toggle")
+		}
+	}
+	if len(m.workflowEditableSkills(m.matchingMembers(m.scopedSkillNames()))) > 0 {
+		label := "a select all"
+		if strings.TrimSpace(m.searches[m.provider()]) != "" {
+			label = "a select matches"
+		}
+		all := true
+		for _, name := range m.workflowEditableSkills(m.matchingMembers(m.scopedSkillNames())) {
+			all = all && m.selected()[name] != ""
+		}
+		if all {
+			label = strings.Replace(label, "select", "deselect", 1)
+		}
+		actions = append(actions, label)
+	}
+	if m.wizard || (m.workflowSetup && !m.skipWorkflowAgentPicker()) {
+		actions = append(actions, "Tab next")
+	}
+	actions = append(actions, "? help", "Esc back")
+	width := max(1, m.width-4)
+	if m.width < 20 || m.height < 10 {
+		width = max(1, m.width)
+	}
+	return ansi.Truncate(strings.Join(actions, " · "), width, "…")
 }

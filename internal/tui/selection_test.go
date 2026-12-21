@@ -21,21 +21,22 @@ func selectionCatalog() response {
 	}
 }
 
-func TestFreshProvidersAndStarter(t *testing.T) {
+func TestFreshProvidersWithoutStarter(t *testing.T) {
 	for _, providers := range [][]string{{"codex"}, {"claude"}, {"codex", "claude"}} {
 		t.Run(strings.Join(providers, "+"), func(t *testing.T) {
 			b := &fakeBackend{}
 			m := newModel(b, t.TempDir())
 			next, _ := m.Update(loadedMsg{catalog: selectionCatalog()})
 			m = next.(model)
-			if !m.wizard || len(m.draft.Providers) != 0 || !slices.Contains(m.draft.Requested, "commit-message") {
+			m.beginInstallation()
+			if !m.wizard || len(m.draft.Providers) != 0 || len(m.draft.Requested) != 0 {
 				t.Fatal("incorrect fresh defaults")
 			}
 			blocked, cmd := press(m, "tab")
 			if cmd != nil || blocked.page != 0 || blocked.err == "" {
 				t.Fatal("empty provider selection continued")
 			}
-			blocked.page = 4
+			blocked.page = 3
 			blocked, cmd = press(blocked, "s")
 			if cmd != nil || blocked.err == "" || len(b.calls) != 0 {
 				t.Fatal("empty setup applied")
@@ -69,21 +70,20 @@ func TestBundlesChildrenAndRequiredHelpers(t *testing.T) {
 	m, b := readyModel(t, false)
 	m.catalog, m.page = selectionCatalog(), 1
 	rows := m.skillRows()
-	if len(rows) != 4 || !rows[0].all || rows[1].category != "productivity" {
+	if len(rows) != 3 || rows[0].category != "productivity" {
 		t.Fatal("categories not grouped")
 	}
-	m, _ = press(m, "down")
 	m, _ = press(m, "right")
-	if len(m.skillRows()) != 6 {
+	if len(m.skillRows()) != 5 {
 		t.Fatal("category did not expand")
 	}
-	m, _ = press(m, "enter")
+	m, _ = press(m, "space")
 	if m.selected()["commit-message"] == "" || m.selected()["concise-output"] == "" {
 		t.Fatal("bundle did not select children")
 	}
 	m, _ = press(m, "down")
 	m, _ = press(m, "enter")
-	if m.selected()["commit-message"] != "" || strings.Contains(strings.Join(m.selectionLines(), "\n"), "[x] ▾ productivity  2 / 2") {
+	if m.selected()["commit-message"] != "" || strings.Contains(strings.Join(m.selectionLines(), "\n"), "[x] ▾ productivity") {
 		t.Fatal("child deselection did not clear bundle checkbox")
 	}
 
@@ -110,30 +110,6 @@ func TestBundlesChildrenAndRequiredHelpers(t *testing.T) {
 	}
 }
 
-func TestSelectAllRow(t *testing.T) {
-	for _, key := range []string{"enter", "a"} {
-		t.Run(key, func(t *testing.T) {
-			m, b := readyModel(t, false)
-			m.catalog, m.page = selectionCatalog(), 1
-			m.draft.Requested = []string{"commit-message"}
-			if !strings.Contains(strings.Join(m.selectionLines(), "\n"), "> Select all skills") {
-				t.Fatal("missing focused select-all action above categories")
-			}
-			m, cmd := press(m, key)
-			if cmd != nil || len(m.selected()) != len(m.catalog.Skills) || !strings.Contains(strings.Join(m.selectionLines(), "\n"), "> Deselect all skills") {
-				t.Fatal("select-all did not select the catalog and update its label")
-			}
-			m, cmd = press(m, key)
-			if cmd != nil || len(m.selected()) != 0 || !strings.Contains(strings.Join(m.selectionLines(), "\n"), "> Select all skills") {
-				t.Fatal("deselect-all did not clear choices and restore its label")
-			}
-			if len(b.calls) != 0 {
-				t.Fatal("bulk selection applied changes before save")
-			}
-		})
-	}
-}
-
 func TestToggleAllAndAutomaticConcise(t *testing.T) {
 	m, _ := readyModel(t, false)
 	m.catalog, m.page, m.draft.Concise = selectionCatalog(), 1, true
@@ -152,22 +128,19 @@ func TestToggleAllAndAutomaticConcise(t *testing.T) {
 	}
 }
 
-func TestExactRemovalConfirmations(t *testing.T) {
+func TestRemovalsHaveSingleApplyConfirmation(t *testing.T) {
 	m, _ := readyModel(t, false)
 	m.saved.Providers = []string{"codex", "claude"}
-	m.draft.Providers = nil
 	m.preview.Confirmation = true
-	dialogs := m.confirmations()
-	want := "Are you sure you want to uninstall Codex, Claude Code skills and any global settings associated with it? [y/N]"
-	if dialogs[0].text != want {
-		t.Fatalf("provider prompt = %q", dialogs[0].text)
-	}
-
-	m.draft.Providers = []string{"codex"}
 	m.preview.Operations = []operation{{Provider: "codex", Action: "remove", Name: "ticket-to-plan"}}
-	dialogs = m.confirmations()
-	if dialogs[1].text != "Are you sure you want to uninstall these skills?\nticket-to-plan\n[y/N]" {
+	if dialogs := m.confirmations(); len(dialogs) != 1 || dialogs[0].text != "Apply the reviewed changes? [y/N]" {
 		t.Fatal(dialogs)
+	}
+	review := strings.Join(m.reviewLines(), "\n")
+	for _, text := range []string{"Remove", "ticket-to-plan", "Agent configuration"} {
+		if !strings.Contains(review, text) {
+			t.Fatalf("missing %q: %s", text, review)
+		}
 	}
 }
 
@@ -206,6 +179,7 @@ func backendFixture(t *testing.T) (model, string) {
 	if m.err != "" {
 		t.Fatal(m.err)
 	}
+	m.beginInstallation()
 	// Selection integration uses repo-local output; output creation has its own tests.
 	m.globalOutput, m.draft.Output = false, ""
 	return m, root
@@ -222,12 +196,7 @@ func saveFixture(t *testing.T, m model) model {
 	if m.err != "" {
 		t.Fatal(m.err)
 	}
-	for len(m.dialogs) > 0 {
-		m, cmd = press(m, "y")
-		if cmd != nil {
-			m, _ = complete(m, cmd)
-		}
-	}
+	m = finishDialogs(t, m)
 	if m.err != "" || m.busy {
 		t.Fatalf("apply: %s", m.err)
 	}

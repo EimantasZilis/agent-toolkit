@@ -31,7 +31,7 @@ func (m model) validateOutput() (bool, error) {
 	}
 	path := m.draft.Output
 	if strings.TrimSpace(path) == "" || !filepath.IsAbs(path) || strings.ContainsFunc(path, unicode.IsControl) {
-		return false, fmt.Errorf("Global settings: enter an absolute, single-line global output path")
+		return false, fmt.Errorf("Markdown storage: enter an absolute, single-line global output path")
 	}
 
 	missing := false
@@ -40,21 +40,21 @@ func (m model) validateOutput() (bool, error) {
 		if os.IsNotExist(err) {
 			// A dangling symlink is not a directory we can create.
 			if _, linkErr := os.Lstat(current); linkErr == nil {
-				return false, fmt.Errorf("Global settings: output path contains a dangling link: %s", current)
+				return false, fmt.Errorf("Markdown storage: output path contains a dangling link: %s", current)
 			}
 			missing = true
 			continue
 		}
 		if err != nil {
-			return false, fmt.Errorf("Global settings: inspect output path: %w", err)
+			return false, fmt.Errorf("Markdown storage: inspect output path: %w", err)
 		}
 		if !info.IsDir() {
-			return false, fmt.Errorf("Global settings: output path is not a directory: %s", current)
+			return false, fmt.Errorf("Markdown storage: output path is not a directory: %s", current)
 		}
 		// Access checks write and search permissions without creating a probe file.
 		// Supported release targets are macOS and Linux.
 		if err := syscall.Access(current, 3); err != nil {
-			return false, fmt.Errorf("Global settings: output directory is not writable/searchable: %w", err)
+			return false, fmt.Errorf("Markdown storage: output directory is not writable/searchable: %w", err)
 		}
 		return missing, nil
 	}
@@ -109,7 +109,7 @@ func (m model) editPath(key string) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) editSettings(key string) {
-	if m.page != 2 {
+	if m.page != settingsPage {
 		return
 	}
 	rows := m.globalSettingsRows()
@@ -139,12 +139,6 @@ func (m *model) editSettings(key string) {
 			m.focusProvider(r.provider)
 			m.draft.Concise = !m.draft.Concise
 
-		case "split":
-			if m.shareStorage() {
-				m.draft.SeparateByProvider = !m.draft.SeparateByProvider
-			} else {
-				m.err = "Choose one shared location before enabling LLM separation."
-			}
 		case "path":
 			m.draft.SharedStorage = true
 			m.editingPath = true
@@ -169,8 +163,10 @@ func (m model) guidanceEnabled() bool {
 
 func (m model) settingsLines() []string {
 	lines := []string{
-		"Artifact storage",
-		"Applies to all LLMs.",
+		"Markdown storage",
+		"Skills save plans, reviews, and other Markdown files.",
+		"A shared storage policy helps agents find these files for later steps.",
+		"Changing location leaves existing artifacts in place.",
 		"",
 	}
 	if !m.draft.SharedStorage {
@@ -183,30 +179,23 @@ func (m model) settingsLines() []string {
 	for i, r := range m.storageRows() {
 		switch r.kind {
 		case "local":
-			lines = append(lines, row(i == m.cursor, check(!m.globalOutput)+"Local repo"))
+			lines = append(lines, row(i == m.cursor, "  "+check(!m.globalOutput)+"Local repo\tKeep generated files alongside the code for review and version control."))
 		case "external":
-			lines = append(lines, row(i == m.cursor, check(m.globalOutput)+"External path (recommended)"))
-		case "split":
-			lines = append(lines, "", row(i == m.cursor, check(m.draft.SeparateByProvider)+"Separate by LLM"), "Layout: "+storageLayout(m.draft), "Changing location leaves existing artifacts in place.")
+			lines = append(lines, row(i == m.cursor, "  "+check(m.globalOutput)+"External path\t[Recommended] Keep generated files outside repositories, organized by repository, skill, and branch."))
 		case "path":
 			path := m.outputPath
-			if m.editingPath {
-				runes := []rune(path)
-				path = string(runes[:m.pathCursor]) + "│" + string(runes[m.pathCursor:])
-			}
-			lines = append(lines, row(i == m.cursor, "    Path: "+path), "      ↵ on Path edits · ↵ accepts · Esc restores · Ctrl+u clears")
+			lines = append(lines, row(i == m.cursor, "      Path:\t"+path))
 		}
 	}
-	lines = append(lines, "", "Agent guidance", "Applies across repositories; configure each LLM separately.", "")
-	for _, id := range m.enabledProviders() {
+	lines = append(lines, "", "Configured storage path: "+storageLayout(m.draft))
+	lines = append(lines, "", "Global settings",
+		"Updates global AGENTS.md for Codex and CLAUDE.md for Claude based on selected options.",
+		"Applies to this agent across all repositories.",
+		"This adds to context and token usage each session. Enable only the guidance you need.", "")
+	for _, id := range m.guidanceProviders() {
 		provider := m.providerView(id)
 		lines = append(lines, "  "+providerName(id))
 		guide := m.status.Guidance[id]
-		state := guide.State
-		if state == "" {
-			state = "Not installed"
-		}
-		lines = append(lines, "  Installed guidance: "+state)
 		if guide.Path != "" {
 			lines = append(lines, "  File: "+guide.Path)
 		}
@@ -214,33 +203,54 @@ func (m model) settingsLines() []string {
 			if r.provider != id {
 				continue
 			}
-			var label, target string
+			var label, target, description string
 			switch r.kind {
 			case "guidance":
 				target = guide.CodingPath
-				label = check(provider.draft.FullTemplate) + "Coding guidance — Follow coding standards and conventions."
+				label = check(provider.draft.FullTemplate) + "Coding guidance"
+				description = "Follow coding standards and conventions when writing, editing and reviewing code."
 			case "documentation":
 				target = guide.DocumentationPath
-				label = check(provider.draft.DocumentationEnabled()) + "Documentation guidance — Write clear, structured documentation."
+				label = check(provider.draft.DocumentationEnabled()) + "Documentation guidance"
+				description = "Write clear, structured documentation."
 			case "concise":
 				target = guide.ConcisePath
-				label = check(provider.draft.Concise) + "Concise replies — Apply concise-output to every prompt."
+				label = check(provider.draft.Concise) + "Concise replies"
+				description = "Use concise-output for concise responses."
 			}
-			lines = append(lines, row(i == m.cursor, "  "+label))
+			lines = append(lines, row(i == m.cursor, "  "+label+"\t"+description))
 			if target != "" {
-				lines = append(lines, "    Installed target: "+target)
+				lines = append(lines, "      Installed target: "+target)
 			}
-		}
-		if guide.OutputPath != "" {
-			lines = append(lines, "  Markdown output instructions", "    Installed target: "+guide.OutputPath)
 		}
 		lines = append(lines, "")
 	}
 	if len(m.enabledProviders()) == 0 {
-		lines = append(lines, "Enable an LLM on the Agents tab to configure guidance.")
+		lines = append(lines, "Add an agent in Settings to configure global settings.")
 	}
-	if len(m.enabledProviders()) > 0 {
-		lines = append(lines, "Turning off Concise replies keeps its skill installed.")
+	if !m.wizard && m.settingsGroup != "" {
+		split := 0
+		for i, line := range lines {
+			if line == "Global settings" {
+				split = i
+				break
+			}
+		}
+		if m.settingsGroup == "storage" {
+			lines = lines[1:split]
+		} else {
+			lines = lines[split+1:]
+		}
+	}
+	if !m.settingsDetails {
+		visible := []string{}
+		for _, line := range lines {
+			if strings.Contains(line, "Installed target:") || strings.HasPrefix(line, "  File:") {
+				continue
+			}
+			visible = append(visible, line)
+		}
+		lines = visible
 	}
 	return lines
 }
@@ -252,7 +262,13 @@ func (m model) focusedSetting(kind string) bool {
 
 func (m model) globalSettingsRows() []storageRow {
 	rows := m.storageRows()
-	for _, id := range m.enabledProviders() {
+	if !m.wizard && m.settingsGroup == "guidance" {
+		rows = nil
+	}
+	if !m.wizard && m.settingsGroup == "storage" {
+		return rows
+	}
+	for _, id := range m.guidanceProviders() {
 		rows = append(rows, storageRow{id, "guidance"}, storageRow{id, "documentation"}, storageRow{id, "concise"})
 	}
 	return rows
@@ -265,7 +281,6 @@ func (m model) storageRows() []storageRow {
 	if m.globalOutput {
 		rows = append(rows, storageRow{"", "path"})
 	}
-	rows = append(rows, storageRow{"", "split"})
 	return rows
 }
 
@@ -302,4 +317,12 @@ func containsPath(paths []string, path string) bool {
 		}
 	}
 	return false
+}
+
+// guidanceProviders limits agent-specific editing without narrowing installation drafts.
+func (m model) guidanceProviders() []string {
+	if !m.wizard && m.session.kind == instructionsSession {
+		return []string{m.managedAgent}
+	}
+	return m.enabledProviders()
 }

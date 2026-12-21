@@ -22,10 +22,10 @@ func TestQuitPromptOverlaysScreenAndCancels(t *testing.T) {
 	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
 	boxTop, boxBottom := -1, -1
 	for i, line := range lines {
-		if strings.HasPrefix(ansi.Cut(line, 14, 86), "╭") {
+		if strings.HasPrefix(ansi.Cut(line, 14, 86), "┌") {
 			boxTop = i
 		}
-		if strings.HasPrefix(ansi.Cut(line, 14, 86), "╰") {
+		if strings.HasPrefix(ansi.Cut(line, 14, 86), "└") {
 			boxBottom = i
 		}
 	}
@@ -35,13 +35,13 @@ func TestQuitPromptOverlaysScreenAndCancels(t *testing.T) {
 	if !strings.Contains(lines[1], "agent-toolkit") || !strings.Contains(strings.Join(lines, "\n"), "Unsaved changes") {
 		t.Fatal("dialog or underlying screen is missing")
 	}
-	for _, key := range []string{"down", "enter", "pgdown"} {
+	for _, key := range []string{"down", "pgdown", "enter", "backspace", "n"} {
 		m, cmd = press(m, key)
 		if cmd != nil || !m.unsaved {
 			t.Fatal("underlying controls handled input while dialog was open")
 		}
 	}
-	m, cmd = press(m, "backspace")
+	m, cmd = press(m, "esc")
 	if cmd != nil || m.unsaved || m.View().Content != before || len(b.calls) != 0 {
 		t.Fatal("cancel did not restore the unchanged screen without I/O")
 	}
@@ -69,7 +69,7 @@ func TestWorkspaceTabsPreserveDraftAndFocus(t *testing.T) {
 	m.page, m.cursor = 1, 2
 	m.draft.Concise = true
 	m, cmd := press(m, "tab")
-	if cmd != nil || m.page != 2 || m.unsaved {
+	if cmd != nil || m.page != 1 || m.unsaved {
 		t.Fatal("tab prompted or performed I/O")
 	}
 	m, _ = press(m, "shift+tab")
@@ -77,8 +77,8 @@ func TestWorkspaceTabsPreserveDraftAndFocus(t *testing.T) {
 		t.Fatal("tab lost draft or focus")
 	}
 	m, _ = press(m, "4")
-	if m.page != 2 {
-		t.Fatal("direct tab shortcut failed")
+	if m.page != 1 {
+		t.Fatal("removed global shortcut changed screen")
 	}
 }
 
@@ -94,7 +94,7 @@ func TestWorkspaceFitsAndKeepsActionsVisible(t *testing.T) {
 		for _, review := range []bool{false, true} {
 			if review {
 				m.dialogs = []dialog{{"Apply the reviewed changes? [y/N]"}}
-				m.reviewDetails = true
+				m.preview.Operations = []operation{{Provider: "codex", Name: "fixture", Action: "install"}}
 			}
 			content := ansi.Strip(m.View().Content)
 			rows := strings.Split(content, "\n")
@@ -109,7 +109,7 @@ func TestWorkspaceFitsAndKeepsActionsVisible(t *testing.T) {
 					t.Fatalf("duplicate confirmation choices at %v: %s", size, row)
 				}
 			}
-			if !strings.Contains(content, "agent-toolkit") {
+			if m.width >= 36 && !strings.Contains(content, "agent-toolkit: ") {
 				t.Fatal("header disappeared")
 			}
 			if review && !strings.Contains(content, "[y/N]") {
@@ -155,6 +155,7 @@ func TestOverviewWrapsPathsAndKeepsFocusedActionVisible(t *testing.T) {
 		m, _ := readyModel(t, false)
 		m.width, m.height, m.page = width, 32, managementPage
 		m.status.Observed = map[string][]string{"codex": {"commit-message"}, "claude": {"commit-message"}}
+		m.settingsDetails = true
 		m.root = "/checkout/" + strings.Repeat("long-directory/", 20) + "\x1b[31m"
 		m.saved.Output = "/artifacts/" + strings.Repeat("output/", 20)
 		for cursor, action := range m.managementActions() {
@@ -185,7 +186,7 @@ func TestOverviewWrapsPathsAndKeepsFocusedActionVisible(t *testing.T) {
 
 func TestSharedPresentationFitsEveryScreen(t *testing.T) {
 	for _, size := range [][2]int{{24, 12}, {80, 24}, {120, 35}} {
-		for _, screen := range []string{"providers", "skills", "storage", "guidance", "setup", "help", "summary", "details", "conflict", "unsaved", "loading"} {
+		for _, screen := range []string{"providers", "skills", "storage", "guidance", "setup", "help", "review", "conflict", "unsaved", "loading"} {
 			t.Run(fmt.Sprintf("%s/%dx%d", screen, size[0], size[1]), func(t *testing.T) {
 				m, _ := readyModel(t, false)
 				m.width, m.height = size[0], size[1]
@@ -202,9 +203,9 @@ func TestSharedPresentationFitsEveryScreen(t *testing.T) {
 					m.page, m.wizard = 3, true
 				case "help":
 					m.help = true
-				case "summary", "details":
+				case "review":
 					m.dialogs = []dialog{{"Apply changes? [y/N]"}}
-					m.reviewDetails = screen == "details"
+					m.preview.Operations = []operation{{Provider: "codex", Name: "fixture", Action: "install"}}
 				case "conflict":
 					m.conflictReview, m.err = true, "Conflicting path: /tmp/managed-skill"
 				case "unsaved":
@@ -221,7 +222,7 @@ func TestSharedPresentationFitsEveryScreen(t *testing.T) {
 						t.Fatalf("screen exceeds terminal width: %q", row)
 					}
 				}
-				if screen == "providers" || screen == "skills" || screen == "storage" || screen == "guidance" {
+				if screen == "providers" || screen == "storage" || screen == "guidance" {
 					body := m.bodyRows(size[0] - 4)
 					if !strings.Contains(ansi.Strip(body[0]), "─") || body[0] == ansi.Strip(body[0]) {
 						t.Fatal("page heading lacks shared divider and emphasis")
@@ -255,13 +256,13 @@ func TestSkillDescriptionFollowsFocus(t *testing.T) {
 				t.Fatal(err)
 			}
 			content := ansi.Strip(m.View().Content)
-			phrase := strings.Join(strings.Fields(item.Description)[:5], " ")
-			if !strings.Contains(content, "Description") || !strings.Contains(content, phrase) {
+			phrase := strings.Join(strings.Fields(item.Description)[:2], " ")
+			if !strings.Contains(content, name) || !strings.Contains(content, "Description") || !strings.Contains(content, phrase) {
 				t.Fatalf("description for %s missing at width %d", name, width)
 			}
 		}
-		if width >= 110 && strings.Count(strings.Split(ansi.Strip(m.View().Content), "\n")[4], "│") != 3 {
-			t.Fatal("wide Skills view does not have two panes")
+		if width >= 110 && strings.Count(strings.Split(ansi.Strip(m.View().Content), "\n")[3], "│") != 3 {
+			t.Fatal("Skills view must include a description column")
 		}
 		for i, row := range m.skillRows() {
 			if row.name == "" {
@@ -269,8 +270,8 @@ func TestSkillDescriptionFollowsFocus(t *testing.T) {
 				break
 			}
 		}
-		if strings.Contains(ansi.Strip(m.View().Content), "Description") {
-			t.Fatal("category focus left a stale description")
+		if strings.Contains(m.shortcuts(), "D Description") {
+			t.Fatal("category focus advertises an unavailable description")
 		}
 	}
 }
@@ -297,8 +298,8 @@ func TestSkillDescriptionEscapesControlsAndHandlesMissingMetadata(t *testing.T) 
 	for _, width := range []int{40, 80, 110, 150, 180} {
 		m.width, m.height = width, 24
 		content := m.View().Content
-		if !strings.Contains(ansi.Strip(content), "…") {
-			t.Fatalf("clipped description has no ellipsis at width %d", width)
+		if !strings.Contains(ansi.Strip(content), "説明") {
+			t.Fatalf("description missing at width %d", width)
 		}
 		for _, row := range strings.Split(content, "\n") {
 			if ansi.StringWidth(row) > width {

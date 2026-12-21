@@ -120,8 +120,10 @@ combination for a focused task, or take a ticket through planning,
 implementation, validation, and review.
 
 See [skill combinations and development workflows](docs/usage/workflows.md)
-for handoffs, optional steps, and the choice between implementing one unit
-with `next-commit` or a phase with `next-phase`.
+for the same guides available under **Workflows** in the TUI: shaping a feature,
+planning a change, implementing a reviewed plan, preparing a PR with its
+description, and reviewing a pull request. The guide explains
+optional steps and the choice between `next-commit` and `next-phase`.
 
 ## Guides
 
