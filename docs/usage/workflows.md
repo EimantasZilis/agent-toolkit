@@ -41,10 +41,11 @@ Calculating it in one place keeps the two totals consistent when the policy
 changes. A refund uses the discount recorded at purchase. Recalculating it
 under today's policy could give the customer the wrong amount.
 
-When installed, `generic-coding-standards` applies during `next-commit`,
-`next-phase`, and `review-branch`. You can also use it directly in any
-language. Relevant packs add language and framework conventions, such as
-how to raise and handle exceptions in Python.
+Enable **Coding guidance** to apply `generic-coding-standards` to all code
+edits and reviews. With that setting off, installing the skill separately
+lets you invoke it directly and enables it during `next-commit`,
+`next-phase`, and `review-branch`. Language packs add specific conventions,
+such as how to raise and handle exceptions in Python.
 
 **Example prompt**
 
