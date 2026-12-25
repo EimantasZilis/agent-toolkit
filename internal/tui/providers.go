@@ -116,7 +116,7 @@ func (m model) installedProviders() []string {
 	var ids []string
 	for _, id := range providerIDs {
 		state := m.status.Guidance[id].State
-		if len(m.status.Observed[id]) > 0 || state == "Installed" || state == "Needs review" {
+		if len(m.status.Observed[id]) > 0 || state == "Installed" || state == "Needs save" {
 			ids = append(ids, id)
 		}
 	}

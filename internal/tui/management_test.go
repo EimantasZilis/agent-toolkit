@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/EimantasZilis/agent-toolkit/internal/install"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestLongConflictReviewCanScrollAndReturn(t *testing.T) {
@@ -33,7 +34,7 @@ func TestLongConflictReviewCanScrollAndReturn(t *testing.T) {
 			}
 			for _, key := range []string{"s", "y", "space"} {
 				m, cmd = press(m, key)
-				if cmd != nil || !m.conflictReview || !reflect.DeepEqual(m.draft, before) {
+				if cmd != nil || m.overlay != conflictOverlay || !reflect.DeepEqual(m.draft, before) {
 					t.Fatal("conflict review changed settings or started an operation")
 				}
 			}
@@ -52,7 +53,7 @@ func TestLongConflictReviewCanScrollAndReturn(t *testing.T) {
 				t.Fatal("last conflicting path is unreachable")
 			}
 			m, cmd = press(m, "backspace")
-			if cmd != nil || m.conflictReview || m.err != "" || m.page != managementPage || !reflect.DeepEqual(m.draft, before) || len(b.calls) != 0 {
+			if cmd != nil || m.overlay == conflictOverlay || m.err != "" || m.page != managementPage || !reflect.DeepEqual(m.draft, before) || len(b.calls) != 0 {
 				t.Fatal("back did not restore menu and preserve draft without I/O")
 			}
 		})
@@ -62,7 +63,11 @@ func TestLongConflictReviewCanScrollAndReturn(t *testing.T) {
 func finishDialogs(t *testing.T, m model) model {
 	t.Helper()
 	for len(m.dialogs) > 0 {
-		next, cmd := press(m, "y")
+		key := "y"
+		if len(m.reviewItems()) == 0 {
+			key = "enter"
+		}
+		next, cmd := press(m, key)
 		m = next
 		if cmd != nil {
 			m, _ = complete(m, cmd)
@@ -74,7 +79,7 @@ func finishDialogs(t *testing.T, m model) model {
 	return m
 }
 
-func TestManagementRefreshAndUninstall(t *testing.T) {
+func TestManagementReviewAndUninstall(t *testing.T) {
 	for _, providers := range [][]string{{"codex"}, {"claude"}, {"codex", "claude"}} {
 		t.Run(strings.Join(providers, "+"), func(t *testing.T) {
 			m, root := backendFixture(t)
@@ -82,10 +87,11 @@ func TestManagementRefreshAndUninstall(t *testing.T) {
 			m.draft.Requested = []string{"commit-message"}
 			m.draft.Concise, m.draft.FullTemplate = true, true
 			m = saveFixture(t, m)
-			if m.page != managementPage {
-				t.Fatal("setup did not open management")
+			if m.page != homePage {
+				t.Fatal("setup did not open Home")
 			}
-			for _, label := range []string{"Configure", "Refresh installation", "Uninstall"} {
+			m.page = managementPage
+			for _, label := range []string{"Codex", "Claude Code"} {
 				if !strings.Contains(strings.Join(m.viewLines(), "\n"), label) {
 					t.Fatal("missing action: " + label)
 				}
@@ -95,38 +101,60 @@ func TestManagementRefreshAndUninstall(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			m.cursor = 1
-			m, cmd := press(m, "enter")
+			m.openSkills(homePage)
+			m, cmd := press(m, "s")
 			m, _ = complete(m, cmd)
-			if m.applyRequest.Intent != install.Refresh || len(m.dialogs) == 0 {
-				t.Fatal("refresh did not preview")
+			if m.applyRequest.Intent != install.Configure || len(m.dialogs) == 0 {
+				t.Fatal("review did not preview")
 			}
 			m = finishDialogs(t, m)
-			if !reflect.DeepEqual(m.saved, saved) || !strings.Contains(m.notice, "Start a new agent session") {
-				t.Fatal("refresh changed preferences or omitted restart message")
+			if !reflect.DeepEqual(m.saved, saved) || !strings.Contains(m.notice, "No changes to apply") {
+				t.Fatal("unchanged review changed preferences or omitted no-change message")
 			}
 			after, err := m.backend.Status(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
 			if before.Revision != after.Revision {
-				t.Fatal("unchanged refresh changed installation")
+				t.Fatal("unchanged review changed installation")
 			}
-			m.cursor = 2
+			m.page, m.cursor = settingsMenuPage, 2
 			m, cmd = press(m, "enter")
 			m, _ = complete(m, cmd)
-			if len(m.dialogs) != 1 || !strings.Contains(m.dialogs[0].text, "forget saved settings") {
+			if len(m.dialogs) != 1 || !strings.Contains(strings.Join(m.reviewLines(), "\n"), "Agent configuration") {
 				t.Fatal("missing explicit final uninstall prompt")
+			}
+			assertBreadcrumb(t, m, "Home › Settings › Uninstall › Review changes")
+			for _, size := range [][2]int{{40, 12}, {80, 24}, {120, 40}} {
+				m.width, m.height = size[0], size[1]
+				view := m.View().Content
+				if len(strings.Split(view, "\n")) > m.height {
+					t.Fatal("uninstall review exceeds terminal height")
+				}
+				for _, line := range strings.Split(view, "\n") {
+					if ansi.StringWidth(line) > m.width {
+						t.Fatal("uninstall review exceeds terminal width")
+					}
+				}
+			}
+			for _, item := range m.reviewItems() {
+				if item.group != "Remove" {
+					t.Fatalf("uninstall staged a non-removal: %+v", item)
+				}
 			}
 			m, cmd = press(m, "enter")
 			if cmd != nil {
 				t.Fatal("default No started uninstall")
 			}
+			if m.page != settingsMenuPage || m.cursor != 2 {
+				t.Fatal("cancel did not return to Settings with Uninstall selected")
+			}
+			assertBreadcrumb(t, m, "Home › Settings")
 			assertFile(t, filepath.Join(root, "toolkit/config/settings.env"), true)
 			m, cmd = press(m, "enter")
 			m, _ = complete(m, cmd)
 			m = finishDialogs(t, m)
-			if !m.wizard || m.status.Installed || m.page != 0 {
+			if m.wizard || m.status.Installed || m.page != homePage {
 				t.Fatal("uninstall did not return to fresh setup")
 			}
 			assertFile(t, filepath.Join(root, "toolkit/config/settings.env"), false)
@@ -135,7 +163,7 @@ func TestManagementRefreshAndUninstall(t *testing.T) {
 	}
 }
 
-func TestRefreshConflictShowsPathAndPreservesChoices(t *testing.T) {
+func TestReviewConflictShowsPathAndPreservesChoices(t *testing.T) {
 	m, root := backendFixture(t)
 	m.draft.Providers = []string{"codex"}
 	m.draft.Requested = []string{"commit-message"}
@@ -145,8 +173,8 @@ func TestRefreshConflictShowsPathAndPreservesChoices(t *testing.T) {
 	if err := os.WriteFile(path, []byte("modified by user\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	m.cursor = 1
-	m, cmd := press(m, "enter")
+	m.openSkills(homePage)
+	m, cmd := press(m, "s")
 	m, _ = complete(m, cmd)
 	if len(m.dialogs) != 0 || !strings.Contains(m.err, filepath.Dir(path)) || !reflect.DeepEqual(m.draft, before) {
 		t.Fatalf("conflict lost choices or hid its path: dialogs=%v error=%q draft=%+v before=%+v", m.dialogs, m.err, m.draft, before)
@@ -202,5 +230,50 @@ func TestGlobalGuidanceTogglesAreIndependent(t *testing.T) {
 	m, _ = press(m, "enter")
 	if !m.draft.Concise || m.draft.FullTemplate {
 		t.Fatal("disabling coding guidance changed concise replies")
+	}
+}
+
+func TestSkillsReviewCombinesContentAndSelectionChanges(t *testing.T) {
+	m, root := backendFixture(t)
+	m.draft.Providers = []string{"codex"}
+	m.draft.Requested = []string{"commit-message"}
+	m = saveFixture(t, m)
+	source := filepath.Join(m.root, ".agents/skills/productivity/commit-message/pending.txt")
+	writeMigrationFile(t, source, []byte("updated source\n"))
+	m.openSkills(homePage)
+	m.toggleSkill("python-standards")
+	m, cmd := press(m, "s")
+	m, _ = complete(m, cmd)
+	if m.err != "" || m.overlay == unsavedOverlayKind || m.refreshPending || len(m.dialogs) == 0 {
+		t.Fatalf("combined review failed: %s", m.err)
+	}
+	changes := map[string]string{}
+	for _, op := range m.preview.Operations {
+		changes[op.Name] = op.Action
+	}
+	if changes["commit-message"] != "update" || changes["python-standards"] != "install" {
+		t.Fatalf("review omitted content or selection changes: %v", changes)
+	}
+	m = finishDialogs(t, m)
+	installed := filepath.Join(root, "agents/skills/agent-toolkit")
+	data, err := os.ReadFile(filepath.Join(installed, "commit-message/pending.txt"))
+	if err != nil || string(data) != "updated source\n" {
+		t.Fatalf("source update not applied: %q %v", data, err)
+	}
+	assertFile(t, filepath.Join(installed, "python-standards/SKILL.md"), true)
+}
+
+func TestSkillsHasSingleReviewAction(t *testing.T) {
+	for _, dirty := range []bool{false, true} {
+		m, b := readyModel(t, false)
+		m.page, m.width, m.height = skillsPage, 240, 40
+		m.draft.Concise = dirty
+		if !strings.Contains(m.pageShortcuts(), "s save") || strings.Contains(m.pageShortcuts(), "refresh") {
+			t.Fatal("Skills footer must offer one review action")
+		}
+		next, cmd := press(m, "r")
+		if cmd != nil || next.overlay == unsavedOverlayKind || next.refreshPending || len(b.calls) != 0 || !reflect.DeepEqual(next.draft, m.draft) {
+			t.Fatal("removed refresh shortcut changed the draft or started work")
+		}
 	}
 }

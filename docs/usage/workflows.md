@@ -9,12 +9,41 @@ workflow when a change needs planning and implementation.
 Prompts use `Use <skill-name> ...` across Codex and Claude Code. Paths and
 outcomes are illustrative.
 
+## Workflows available in the TUI
+
+The Workflows menu follows the development sequence: scope a feature, plan
+a change, implement it, and prepare a pull request, including its description.
+A separate guide covers reviewing a pull request. Start at the stage whose
+input you already have.
+
+| Workflow | Skill sequence |
+| --- | --- |
+| Scope a feature | `quick-plan` (optional) → `requirements-to-tickets` |
+| Plan a change | `ticket-context` (optional) → `ticket-to-plan` → `plan-review` (optional repeat review) |
+| Implement a plan | `next-commit` → `commit-message`, or `next-phase` |
+| Prepare a pull request | `review-branch` → `test-cases` → `pr-description` |
+| Review a pull request | `review-branch` → `pr-comment` |
+
+`ticket-to-plan` includes the initial `plan-review` checkpoint. Invoke
+`plan-review` separately after revisions or when another readiness check is
+needed. Resolve findings and open decisions before implementation.
+
+For the implementation choice, `next-commit` leaves changes uncommitted:
+inspect and stage them before `commit-message`, then commit separately.
+`next-phase` validates and commits each remaining unit in the active phase
+locally. Repeat the chosen approach until the planned work is complete.
+
+Reviews and test-case generation do not run the tests. Resolve findings, run
+validation separately, and record results before preparing the PR description.
+Comment and description skills produce drafts; paste or publish them separately.
+Use the standalone `to-clipboard` helper immediately after any response you
+want to copy.
+
 ## Small skill combinations
 
 | Task | Requests | Handoff |
 | --- | --- | --- |
 | Turn a review finding into a focused comment | `Use review-branch against main.` Then: `Use pr-comment to turn the ownership finding above into a concise review comment.` | Evidence from the review becomes a copy-ready comment. It is not posted automatically. |
-| Copy a description for publication | `Use pr-description for this change: <change and validation context>.` Then: `Use to-clipboard.` | The complete preceding response is copied as Markdown. Paste and publish it separately. |
 | Add repository context to a ticket | `Use ticket-context for <path_or_link_to_ticket>.` Then: `Use ticket-to-plan for <path_or_link_to_ticket>, using <path_or_link_to_context>.` | Domain rules and code paths inform the implementation plan. |
 
 See the skill instructions for

@@ -9,17 +9,12 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
-	"strings"
 	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 )
 
-const managementPage = -3
-
-const unsavedPrompt = "There are unsaved changes on the page. Would you like to save them? [S]ave / Discard"
-
-var pageNames = []string{"LLMs", "Skills", "Global settings", "Review setup"}
+const unsavedPrompt = "There are unsaved changes in the configuration."
 
 type loadedMsg struct {
 	catalog, status response
@@ -34,52 +29,89 @@ type resultMsg struct {
 type dialog struct{ text string }
 
 type model struct {
-	backend                     backend
-	root                        string
-	loaded, wizard, busy        bool
-	page, cursor, width, height int
-	saved, draft                settings
-	initial                     *settings
-	catalog                     response
-	status                      response
-	removed                     []string
-	activeProvider              string
-	removedProviders            map[string][]string
-	preview                     response
-	applyRequest                install.Request
-	quitAfter                   bool
-	dialogs                     []dialog
-	unsaved                     bool
-	target                      int // -1 menu, -2 quit; other values are wizard pages.
-	depart                      bool
-	err                         string
-	notice                      string
-	expanded                    map[string]bool
-	globalOutput                bool
-	outputPath, originalPath    string
-	outputPaths                 map[string]string
-	outputModes                 map[string]bool
-	outputPathsToCreate         []string
-	editingPath                 bool
-	pathCursor                  int
-	createOutput                bool
-	scroll                      int
-	manualScroll                bool
-	help                        bool
-	positions                   [4]int
-	reviewDetails               bool
-	conflictReview              bool
+	navigationState
+	reviewState
+	settingsViewState
+	setupState
+	skillBrowserState
+	session               editSession
+	managedAgent          string
+	catalogOnly           bool
+	backend               backend
+	root                  string
+	loaded, wizard        bool
+	cursor, width, height int
+	saved, draft          settings
+	catalog               response
+	status                response
+	removed               []string
+	removedProviders      map[string][]string
+	quitAfter             bool
+	overlay               overlayKind
+	overlayReturn         overlayReturn
+	operation             operationKind
+	refreshPending        bool
+	depart                bool
+	err                   string
+	notice                string
+	noticeKind            feedbackKind
+	scroll                int
+	manualScroll          bool
+	positions             [5]int
+	workflowIndex         int
+	workflowOpen          bool
+	workflowScroll        int
+	workflowStepIndex     int
+}
+
+type skillBrowserState struct {
+	skillScope                     []string // nil exposes the full catalog; otherwise limits selection and bulk actions.
+	activeProvider                 string
+	skillPositions                 map[string][3]int
+	expanded                       map[string]bool
+	descriptionScroll              int
+	searches                       map[string]string
+	editingSearch                  bool
+	searchProvider, originalSearch string
+}
+
+type setupState struct {
+	workflowTargets []string
+	workflowSetup   bool
+	initial         *settings
+}
+
+type settingsViewState struct {
+	settingsGroup            string
+	settingsDetails          bool
+	globalOutput             bool
+	outputPath, originalPath string
+	outputPaths              map[string]string
+	outputModes              map[string]bool
+	outputPathsToCreate      []string
+	editingPath              bool
+	pathCursor               int
+	createOutput             bool
+}
+
+type reviewState struct {
+	reviewAction string
+	preview      response
+	applyRequest install.Request
+	dialogs      []dialog
+	reviewIndex  int
+	reviewScroll int
 }
 
 type uiTheme struct {
 	accent, heading, selectedFG, selectedBG string
-	error, notice, warning, muted           string
+	error, notice, warning, muted, promptBG string
 }
 
 var defaultTheme = uiTheme{
 	accent: "#89DDFF", heading: "#89DDFF",
 	selectedFG: "#F8F8F2", selectedBG: "#34495E", error: "#FF6B6B",
-	notice: "#A6E3A1", warning: "#F9C74F", muted: "#7F849C",
+	notice: "#A6E3A1", warning: "#F9C74F", muted: "#7F849C", promptBG: "#3A4050",
 }
 
 // Run starts the source TUI with real terminal descriptors. Mutations finish
@@ -129,7 +161,7 @@ func Run(root string) error {
 type shutdownMsg struct{}
 
 func newModel(b backend, root string) model {
-	return model{backend: b, root: root, page: -1, width: 80, height: 24, expanded: map[string]bool{}}
+	return model{backend: b, root: root, navigationState: navigationState{page: configurePage}, operation: loadingOperation, width: 80, height: 24, skillBrowserState: skillBrowserState{expanded: map[string]bool{}}}
 }
 
 func (m model) Init() tea.Cmd {
@@ -158,6 +190,9 @@ func clone(s settings) settings {
 }
 
 func (m model) dirty() bool {
+	if m.catalogOnly {
+		return false
+	}
 	for id, removed := range m.removedProviders {
 		if id == m.provider() {
 			removed = m.removed
@@ -243,13 +278,16 @@ func sameNames(a, b []string) bool {
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case shutdownMsg:
-		if m.busy {
+		if m.working() {
 			m.quitAfter = true
 			return m, nil
 		}
 		return m, tea.Quit
 	case loadedMsg:
-		m.busy = false
+		m.operation = idleOperation
+		if m.quitAfter {
+			return m, tea.Quit
+		}
 		if msg.err != nil {
 			m.err = msg.err.Error()
 			return m, nil
@@ -259,38 +297,34 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loadProvider()
 		m.shareStorage()
 		m.includeUnavailableSkills()
-		if msg.installed {
-			m.page = managementPage
-		}
-		m.wizard = !msg.installed && len(m.saved.Providers) == 0
-		if m.wizard {
-			m.page = 0
-			for _, b := range m.catalog.Bundles {
-				if b.Name == "starter" {
-					m.draft.Requested = append([]string(nil), b.Skills...)
-				}
-			}
-		}
-		m.syncOutput()
-		if m.wizard {
-			m.globalOutput = true
-			m.draft.Output = m.outputPath
-			initial := clone(m.draft)
-			m.initial = &initial
-		}
+		m.resetDraft()
+		m.wizard = false
+		m.resetNavigation(homePage)
 		return m, nil
 	case resultMsg:
-		return m.result(msg)
+		next, cmd := m.result(msg)
+		updated := next.(model)
+		updated.clampCursor()
+		return updated, cmd
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		m.clampLayoutScroll()
 	case tea.KeyPressMsg:
-		if m.editingPath && !m.busy && msg.Text != "" {
+		if m.inputActive() && m.editingSearch && msg.Text != "" {
+			m.appendSearch(msg.Text)
+			return m, nil
+		}
+		if m.inputActive() && m.editingPath && msg.Text != "" {
 			m.insertPath(msg.Text)
 			return m, nil
 		}
 		return m.key(msg.String())
 	case tea.PasteMsg:
-		if m.editingPath && !m.busy {
+		if m.inputActive() && m.editingSearch {
+			m.appendSearch(msg.Content)
+			return m, nil
+		}
+		if m.inputActive() && m.editingPath {
 			m.insertPath(msg.Content)
 		}
 	}
@@ -298,255 +332,160 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) key(key string) (tea.Model, tea.Cmd) {
-	if m.busy {
-		return m, nil
+	beforePage, beforeCursor, beforeProvider := m.page, m.cursor, m.provider()
+	next, cmd := m.handleKey(key)
+	updated := next.(model)
+	updated.clampCursor()
+	if updated.noticeKind == feedbackAttention && (updated.page != beforePage || updated.cursor != beforeCursor || updated.provider() != beforeProvider) {
+		updated.setNotice("", feedbackInfo)
 	}
-	if m.editingPath {
-		return m.editPath(key)
+	if updated.noticeKind == feedbackSelection && !updated.dirty() {
+		updated.setNotice("", feedbackInfo)
 	}
-	if key == "esc" {
-		key = "backspace"
+	return updated, cmd
+}
+
+func (m model) handleKey(key string) (tea.Model, tea.Cmd) {
+	if action, ok := m.actionForKey(key); ok {
+		return m.dispatchAction(action.id, key)
 	}
-	if m.conflictReview {
-		switch key {
-		case "up", "k", "down", "j":
-			step := 1
-			if key == "up" || key == "k" {
-				step = -1
-			}
-			m.scroll = max(0, m.viewOffset()+step)
-			m.manualScroll = true
-			return m, nil
-		case "backspace", "enter", "q", "ctrl+c":
-			m.conflictReview = false
-			m.err, m.notice = "", "Nothing applied; draft preserved."
-			m.scroll, m.manualScroll = 0, false
-			if key == "q" || key == "ctrl+c" {
-				return m.navigate(-2)
-			}
-			return m, nil
-		default:
-			if key != "pgup" && key != "pgdown" {
-				return m, nil
+	// Printable editor content is handled before commands in Update. Preserve the
+	// same rule for direct key messages used by terminal adapters and tests.
+	if m.inputActive() && m.editingSearch {
+		return m.searchKey(key), nil
+	}
+	return m, nil
+}
+
+func (m model) changeSetupPage(key string) (tea.Model, tea.Cmd) {
+	if (m.page == agentsSetupPage || m.page == skillsPage || (m.wizard && (m.page == settingsPage || m.page == setupReviewPage))) && (m.wizard || m.workflowSetup) {
+		pages := []route{agentsSetupPage, skillsPage}
+		if m.wizard {
+			pages = []route{agentsSetupPage, skillsPage, setupReviewPage}
+			if m.session.kind == addAgentSession {
+				pages = []route{skillsPage, setupReviewPage}
 			}
 		}
-	}
-	if key == "pgdown" || key == "pgup" {
-		if m.unsaved {
-			return m, nil
-		}
-		m.scroll = m.viewOffset()
-		_, height := m.viewportSize()
-		step := max(1, height-1)
-		if key == "pgup" {
-			step = -step
-		}
-		m.scroll = max(0, m.scroll+step)
-		m.manualScroll = true
-		return m, nil
-	}
-	if len(m.dialogs) > 0 && m.reviewDetails && (key == "up" || key == "down" || key == "k" || key == "j") {
+		index := slices.Index(pages, m.page)
 		step := 1
-		if key == "up" || key == "k" {
-			step = -1
-		}
-		m.scroll = max(0, m.viewOffset()+step)
-		m.manualScroll = true
-		return m, nil
-	}
-	m.manualScroll = false
-	if !m.loaded {
-		if key == "q" || key == "ctrl+c" {
-			return m, tea.Quit
-		}
-		if key == "r" {
-			m.err = ""
-			m.busy = true
-			return m, m.Init()
-		}
-		return m, nil
-	}
-	if m.unsaved {
-		switch key {
-		case "s", "S":
-			m.unsaved = false
-			if m.wizard {
-				m.page, m.cursor, m.depart = 3, 0, false
-				return m, nil
-			}
-			return m.startSave()
-		case "d", "D":
-			m.unsaved = false
-			m.draft = clone(m.originalSettings())
-			m.removed = nil
-			m.removedProviders = nil
-			m.outputPaths = nil
-			m.outputModes = nil
-			m.loadProvider()
-			m.syncOutput()
-			return m.leave()
-		case "backspace":
-			m.unsaved = false
-			m.depart = false
-		}
-		return m, nil
-	}
-	if len(m.dialogs) > 0 {
-		if key == "v" {
-			m.reviewDetails = !m.reviewDetails
-			m.scroll, m.manualScroll = 0, m.reviewDetails
-			return m, nil
-		}
-		if key == "y" || key == "Y" {
-			m.dialogs = m.dialogs[1:]
-			m.reviewDetails = false
-			if len(m.dialogs) == 0 {
-				return m.apply()
-			}
-		} else if key == "n" || key == "enter" || key == "backspace" {
-			m.dialogs = nil
-			m.depart = false
-			m.notice = "Save canceled; draft preserved."
-			if m.applyRequest.Intent == install.Migrate {
-				m.notice = "Migration canceled; linked installations unchanged."
-			}
-		}
-		return m, nil
-	}
-	if key == "?" {
-		m.help = !m.help
-		return m, nil
-	}
-	if m.help {
-		if key == "backspace" {
-			m.help = false
-		}
-		return m, nil
-	}
-	if key == "s" {
-		m.depart = false
-		return m.startSave()
-	}
-	if key == "tab" || key == "shift+tab" || (key >= "1" && key <= "4") {
-		pages := []int{managementPage, 0, 1, 2}
-		index := 0
-		for i, page := range pages {
-			if m.page == page {
-				index = i
-			}
-		}
-		next := (index + 1) % len(pages)
 		if key == "shift+tab" {
-			next = (index + len(pages) - 1) % len(pages)
+			step = len(pages) - 1
 		}
-		if len(key) == 1 {
-			next = int(key[0] - '1')
-		}
-		if m.wizard && m.page == 0 && next > 1 && len(m.draft.Providers) == 0 {
-			m.err = "Select at least one LLM before continuing."
-			return m, nil
-		}
-		if m.wizard && m.page == 2 && next != 3 {
+		next := pages[(index+step)%len(pages)]
+		if m.wizard && m.page == settingsPage {
 			if _, err := m.missingOutputs(); err != nil {
 				m.err = err.Error()
 				return m, nil
 			}
 		}
-		m.positions[index] = m.cursor
-		m.page, m.cursor = pages[next], m.positions[next]
-		m.scroll, m.manualScroll, m.err = 0, false, ""
-		return m, nil
-	}
-	if key == "space" || key == " " {
-		key = "enter"
-	}
-	if key == "ctrl+c" || key == "q" {
-		return m.navigate(-2)
-	}
-	if key == "backspace" {
-		if m.page == managementPage {
-			return m.navigate(-2)
-		}
-		if m.page == -1 {
-			if m.status.Installed {
-				return m.navigate(managementPage)
+		if m.workflowSetup {
+			if m.page == skillsPage && !m.skipWorkflowAgentPicker() {
+				m.replacePage(agentsSetupPage, m.positions[agentsSetupPage])
+				m.scroll, m.manualScroll = 0, false
 			}
-			return m.navigate(-2)
-		}
-		if m.wizard && m.page > 0 {
-			return m.navigate(m.page - 1)
-		}
-		if m.wizard {
-			return m.navigate(-2)
-		}
-		return m.navigate(-1)
-	}
-	if m.page == managementPage {
-		switch key {
-		case "up", "k":
-			m.cursor = max(0, m.cursor-1)
-		case "down", "j":
-			m.cursor = min(len(m.managementActions())-1, m.cursor+1)
-		case "enter":
-			switch m.cursor {
-			case 0:
-				m.page, m.cursor = 0, 0
-			case 1:
-				return m.startAction(install.Refresh)
-			case 2:
-				return m.startAction(install.Uninstall)
-			case 3:
-				return m.startAction(install.Migrate)
-			}
-		}
-		return m, nil
-	}
-	if m.page == -1 {
-		switch key {
-		case "up", "k":
-			m.cursor = max(0, m.cursor-1)
-		case "down", "j":
-			m.cursor = min(2, m.cursor+1)
-		case "enter":
-			m.page, m.cursor = m.cursor, 0
-		}
-		return m, nil
-	}
-	return m.edit(key)
-}
-
-func (m model) navigate(target int) (tea.Model, tea.Cmd) {
-	if m.wizard && m.page == 0 && target > 0 && len(m.draft.Providers) == 0 {
-		m.err = "Select at least one LLM before continuing."
-		return m, nil
-	}
-	if m.wizard && m.page == 2 && target > 2 {
-		if _, err := m.missingOutputs(); err != nil {
-			m.err = err.Error()
 			return m, nil
 		}
+		if m.page == agentsSetupPage && len(m.enabledProviders()) == 0 {
+			m.err = "Choose at least one agent before continuing."
+			return m, nil
+		}
+		m.positions[m.page] = m.cursor
+		m.replacePage(next, m.positions[next])
+		if next == skillsPage && m.skillScope != nil {
+			m.cursor = max(0, min(m.cursor, len(m.skillRows())-1))
+		}
+		m.scroll, m.manualScroll = 0, false
 	}
+	return m, nil
+}
+
+func (m model) backAction() (tea.Model, tea.Cmd) {
+	if m.overlay == conflictOverlay || m.overlay == errorOverlay {
+		m.closeOverlay()
+		m.err = ""
+		m.setNotice("Nothing applied; draft preserved.", feedbackInfo)
+		return m, nil
+	}
+	if m.page == workflowsPage && m.workflowOpen {
+		m.workflowKey("backspace")
+		return m, nil
+	}
+	if m.page == skillsPage && m.wizard && m.session.kind != addAgentSession {
+		m.replacePage(agentsSetupPage, m.positions[agentsSetupPage])
+		return m, nil
+	}
+	if m.page == setupReviewPage || (m.wizard && m.page == settingsPage) {
+		m.replacePage(skillsPage, m.positions[skillsPage])
+		return m, nil
+	}
+	if m.page == settingsPage && !m.wizard && (m.session.kind == settingsSession || m.session.kind == skillsSession || len(m.parents) > 0 && m.parents[len(m.parents)-1].page == settingsPage) {
+		m.returnPage()
+		return m, nil
+	}
+	return m.requestBack()
+}
+
+func (m model) navigate(page route) (tea.Model, tea.Cmd) {
+	return m.requestDeparture(navigationDestination{page: page})
+}
+func (m model) requestBack() (tea.Model, tea.Cmd) {
+	return m.requestDeparture(navigationDestination{back: true})
+}
+func (m model) requestQuit() (tea.Model, tea.Cmd) {
+	return m.requestDeparture(navigationDestination{quit: true})
+}
+func (m model) requestDeparture(target navigationDestination) (tea.Model, tea.Cmd) {
 	m.err = ""
 	m.target, m.depart = target, true
-	if m.dirty() && (!m.wizard || target < 0) {
-		m.unsaved = true
+	if m.dirty() {
+		m.showOverlay(unsavedOverlayKind)
 		return m, nil
 	}
 	return m.leave()
 }
-
 func (m model) leave() (tea.Model, tea.Cmd) {
 	m.depart = false
-	if m.target == -2 {
+	if m.target.quit {
 		return m, tea.Quit
 	}
-	m.page, m.cursor = m.target, 0
+	if m.target.back {
+		m.returnPage()
+	} else {
+		m.goToPage(m.target.page)
+	}
+	m.wizard = false
+	m.initial = nil
+	m.catalogOnly = false
+	m.resetDraft()
+	if m.page == skillsPage && len(m.saved.Providers) == 0 {
+		m.openSkills(homePage)
+	}
+	if m.workflowSetup && m.page == workflowsPage {
+		m.workflowSetup = false
+		m.workflowOpen = true
+	}
 	return m, nil
 }
 
 func (m model) startSave() (tea.Model, tea.Cmd) { return m.startAction(install.Configure) }
 
 func (m model) startAction(intent install.Intent) (tea.Model, tea.Cmd) {
+	m.setNotice("", feedbackInfo)
+	m.reviewAction = ""
+	if intent == install.Uninstall {
+		m.reviewAction = "Uninstall"
+	}
+	if intent == install.Migrate {
+		m.reviewAction = agentActionLabels[migrateAction]
+	}
+	if m.page == agentPage && m.cursor < len(m.agentActions()) && m.agentActions()[m.cursor] == removeAgentAction {
+		m.reviewAction = agentActionLabels[removeAgentAction]
+	}
+	if intent == install.Refresh && m.dirty() {
+		m.refreshPending = true
+		m.setOverlayFlag(unsavedOverlayKind, true)
+		return m, nil
+	}
 	missing := false
 	var err error
 	checked := m
@@ -565,20 +504,23 @@ func (m model) startAction(intent install.Intent) (tea.Model, tea.Cmd) {
 	}
 	if intent == install.Configure {
 		if !m.shareStorage() {
-			m.err = "Choose one shared storage location on Global settings before saving."
+			m.openSettings("storage")
+			m.err = "Choose one shared storage location before reviewing these changes."
 			return m, nil
 		}
 		m.storeProvider()
 	}
-	m.err, m.notice, m.busy = "", "Preparing preview…", true
+	m.err = ""
+	m.operation = previewingOperation
+	m.setNotice("Preparing preview…", feedbackInfo)
 	m.preview = response{}
-	m.reviewDetails = false
+	m.reviewIndex, m.reviewScroll = 0, 0
 	m.createOutput = missing
 	m.outputPathsToCreate = nil
 	if missing {
 		m.outputPathsToCreate, err = checked.missingOutputs()
 		if err != nil {
-			m.busy = false
+			m.operation = idleOperation
 			m.err = err.Error()
 			return m, nil
 		}
@@ -598,7 +540,7 @@ func (m model) startAction(intent install.Intent) (tea.Model, tea.Cmd) {
 }
 
 func (m model) result(msg resultMsg) (tea.Model, tea.Cmd) {
-	m.busy = false
+	m.operation = idleOperation
 	if m.quitAfter {
 		if msg.err != nil {
 			m.err = msg.err.Error()
@@ -608,34 +550,48 @@ func (m model) result(msg resultMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		m.err = msg.err.Error()
 		m.depart = false
-		m.notice = "Draft preserved. Press s to preview again and retry."
+		m.setNotice("Draft preserved. Choose Save to preview again and retry.", feedbackInfo)
 		if m.applyRequest.Intent == install.Refresh {
-			m.notice = "Refresh did not complete. Select Refresh installation to preview again."
+			m.setNotice("Refresh did not complete. Choose Save to preview again.", feedbackInfo)
+		}
+		if m.applyRequest.Intent == install.Uninstall && m.page == settingsMenuPage {
+			m.setNotice("Uninstall did not complete. Select Uninstall to preview again.", feedbackInfo)
 		}
 		if m.applyRequest.Intent == install.Migrate {
-			m.notice = "Migration did not complete. Select Migrate linked installation to preview again."
+			m.setNotice("Migration did not complete. Select Migrate linked installation to preview again.", feedbackInfo)
 		}
 		return m, nil
 	}
 	if msg.action == "preview" {
 		m.preview = msg.response
-		m.reviewDetails = false
-		m.notice = "Review the proposed changes before accepting."
+		if m.workflowSetup {
+			for _, op := range m.preview.Operations {
+				if op.Action == "remove" {
+					m.err = "Workflow setup cannot remove skills. Open Home › Skills to review these changes."
+					m.setReviewDialogs(nil)
+					m.depart = false
+					return m, nil
+				}
+			}
+		}
+		m.reviewIndex, m.reviewScroll = 0, 0
+		m.setNotice("Review the proposed changes before accepting.", feedbackInfo)
 		if len(m.preview.Conflicts) > 0 {
 			m.err = "Resolve ownership conflicts before applying:"
-			m.dialogs = nil
-			m.conflictReview = true
+			m.setReviewDialogs(nil)
+			m.setOverlayFlag(conflictOverlay, true)
 			m.scroll, m.manualScroll = 0, true
 			for _, conflict := range m.preview.Conflicts {
-				m.err += "\n" + terminalText(conflict.Path)
+				m.err += "\n\n" + terminalText(providerName(conflict.Provider)+" / "+conflict.Name) + "\n" + terminalText(conflict.Path) + "\nCause: " + terminalText(conflict.Reason) + "\nRecovery: " + terminalText(conflict.Recovery)
 			}
 			m.depart = false
 			return m, nil
 		}
-		m.dialogs = m.confirmations()
+		m.setReviewDialogs(m.confirmations())
 		return m, nil
 	}
 	intent := m.applyRequest.Intent
+	firstInstallation := len(m.saved.Providers) == 0
 	m.saved, m.draft = clone(msg.response.Desired), clone(msg.response.Desired)
 	m.initial = nil
 	m.outputPaths = nil
@@ -645,40 +601,52 @@ func (m model) result(msg resultMsg) (tea.Model, tea.Cmd) {
 	m.syncOutput()
 	m.status = msg.response
 	m.removed, m.preview, m.applyRequest = nil, response{}, install.Request{}
-	m.notice = "Settings saved. Start a new agent session to load the changes."
+	m.setNotice("Applied. Start a new agent session.", feedbackSuccess)
 	if intent == install.Refresh {
-		m.notice = "Installation refreshed. Start a new agent session to load the changes."
+		m.setNotice("Installation refreshed. Start a new agent session to load the changes.", feedbackSuccess)
 	}
 	if intent == install.Migrate {
-		m.page, m.cursor = managementPage, 0
-		m.notice = "Linked installation migrated to owned copies. Start a new agent session to load the changes."
+		m.goToPage(managementPage)
+		m.setNotice("Linked installation migrated to owned copies. Start a new agent session to load the changes.", feedbackSuccess)
 	}
 	if intent == install.Uninstall {
-		m.wizard, m.page, m.cursor = true, 0, 0
-		for _, b := range m.catalog.Bundles {
-			if b.Name == "starter" {
-				m.draft.Requested = append([]string(nil), b.Skills...)
-			}
-		}
-		m.globalOutput = true
-		m.draft.Output = m.outputPath
-		initial := clone(m.draft)
-		m.initial = &initial
-		m.notice = "Managed installation removed. Start a new agent session. Setup is ready for a new installation."
+		m.wizard, m.workflowSetup = false, false
+		m.catalogOnly = false
+		m.resetNavigation(homePage)
+		m.setNotice("Managed installation removed. Start a new agent session.", feedbackSuccess)
+		return m, nil
+	}
+
+	if m.workflowSetup {
+		m.workflowSetup, m.wizard = false, false
+		m.goToPage(workflowsPage)
+		m.workflowOpen = true
 		return m, nil
 	}
 	if m.wizard {
 		m.wizard = false
-		m.page, m.cursor = managementPage, 0
+		if firstInstallation {
+			m.resetNavigation(homePage)
+		} else if m.session.kind == addAgentSession {
+			m.returnPage()
+		} else {
+			m.goToPage(managementPage)
+		}
+		m.notice += " Customize settings in Settings."
 	}
+
 	if m.depart {
 		return m.leave()
+	}
+	if m.session.kind == instructionsSession && intent == install.Configure {
+		m.goToPage(agentPage)
 	}
 	return m, nil
 }
 
 func (m model) apply() (tea.Model, tea.Cmd) {
-	m.busy, m.notice = true, "Applying changes… Please wait for completion or rollback."
+	m.operation = applyingOperation
+	m.setNotice("Applying changes… Please wait for completion or rollback.", feedbackInfo)
 	plan := m.preview.Plan
 	confirmed := install.Confirmations{Removals: m.preview.Confirmation, CreateOutput: m.createOutput}
 	return m, func() tea.Msg {
@@ -703,69 +671,82 @@ func (m model) apply() (tea.Model, tea.Cmd) {
 }
 
 func (m model) confirmations() []dialog {
-	if m.applyRequest.Intent == install.Migrate {
-		return []dialog{{"Convert the reviewed links to owned copies with these saved preferences? [y/N]"}}
-	}
-	if m.applyRequest.Intent == install.Uninstall {
-		return []dialog{{"Uninstall all verified managed skills and guidance, and forget saved settings? [y/N]"}}
-	}
-	dialogs := m.selectionConfirmations()
-	if m.createOutput {
-		dialogs = append([]dialog{{"Create the Markdown output directories?\n" + strings.Join(m.outputPathsToCreate, "\n") + "\n[y/N]"}}, dialogs...)
-	}
-	return dialogs
+	return []dialog{{"Apply the reviewed changes? [y/N]"}}
 }
 
 func (m model) validate() (bool, error) {
 	if m.wizard && len(m.draft.Providers) == 0 {
-		return false, fmt.Errorf("select at least one LLM on Page 1")
+		return false, fmt.Errorf("select at least one agent on Page 1")
 	}
 	paths, err := m.missingOutputs()
 	return len(paths) > 0, err
 }
 
 func (m model) edit(key string) (tea.Model, tea.Cmd) {
+	if m.page == workflowsPage {
+		return m, nil
+	}
+	if m.workflowSetup && m.page == agentsSetupPage {
+		ids := m.installedProviders()
+		if len(ids) == 0 {
+			return m, nil
+		}
+		switch key {
+		case "up", "k":
+			m.cursor = max(0, m.cursor-1)
+		case "down", "j":
+			m.cursor = min(len(ids)-1, m.cursor+1)
+		case "enter":
+			m.cursor = min(m.cursor, len(ids)-1)
+			m.openWorkflowSkills(ids[m.cursor])
+		}
+		return m, nil
+	}
 	m.editSelection(key)
 	m.editSettings(key)
 	return m, nil
 }
 
 func (m model) viewLines() []string {
-	if m.conflictReview {
-		lines := []string{"Installation blocked. Nothing applied.", "Esc, ⌫ or ↵ returns; Up/Down or Page Up/Page Down scroll.", ""}
+	if m.overlay == errorOverlay {
+		return []string{"Operation error", "", m.err, "", m.notice}
+	}
+	if m.overlay == conflictOverlay {
+		lines := []string{"Installation blocked. Nothing applied.", ""}
 		if m.status.Linked && m.applyRequest.Intent != install.Migrate {
 			lines = append(lines, "Legacy linked skills require migration before configure, refresh, or uninstall.", "Return to the management menu and choose Migrate linked installation.", "")
 		}
 		return append(lines, m.err)
 	}
-	if len(m.dialogs) > 0 {
-		lines := m.reviewSummaryLines()
-		if m.reviewDetails {
-			lines = m.operationLines()
-		}
-		context := strings.Split(m.dialogs[0].text, "\n")[1:]
-		for _, line := range context {
-			if line != "[y/N]" {
-				lines = append(lines, line)
-			}
-		}
-		return lines
+	if m.overlay == reviewOverlay {
+		return m.reviewLines()
 	}
 	lines := []string{}
 	if !m.loaded {
-		lines = append(lines, "Loading backend…", m.err, "r retry · q quit")
+		lines = append(lines, "Loading backend…", m.err)
 	} else {
-		if m.page == managementPage {
+		if m.page == settingsMenuPage {
+			return contentLines(m.settingsMenuBlocks())
+		}
+		if m.page == homePage {
+			return m.homeLines()
+		}
+		if m.page == managementPage || m.page == agentPage {
 			return m.overviewLines()
-		} else if m.page < 0 {
-			for i, name := range pageNames[:3] {
+		} else if m.page == configurePage {
+			for i, page := range []route{agentsSetupPage, skillsPage, settingsPage} {
+				name := pageNames[page]
 				lines = append(lines, row(i == m.cursor, name))
 			}
 		} else {
-			lines = append(lines, pageNames[m.page], "")
+			title := pageNames[m.page]
+			if m.page == settingsPage && !m.wizard && m.settingsGroup == "storage" {
+				title = "Markdown storage"
+			}
+			lines = append(lines, title, "")
 			lines = append(lines, m.pageLines()...)
 		}
-		for _, message := range []string{m.status.Native.Message, m.notice, m.err} {
+		for _, message := range []string{m.status.Native.Message, m.err} {
 			if message != "" {
 				lines = append(lines, "", message)
 			}
@@ -788,47 +769,6 @@ func row(focused bool, text string) string {
 	return "  " + text
 }
 
-func (m model) managementActions() []string {
-	actions := []string{"Configure", "Refresh installation", "Uninstall"}
-	if m.status.Linked {
-		actions = append(actions, "Migrate linked installation")
-	}
-	return actions
-}
-
-func (m model) operationLines() []string {
-	lines := []string{"Proposed changes:"}
-	if m.applyRequest.Intent == install.Migrate {
-		saved := m.preview.Desired
-		lines = append(lines, "Migration uses the current Development checkout.",
-			fmt.Sprintf("Saved LLMs: %v", saved.Providers),
-			fmt.Sprintf("Requested skills: %v", saved.Requested),
-			fmt.Sprintf("Retained helpers: %v", saved.Retained),
-			"Markdown output: "+outputDescription(saved.Output),
-			fmt.Sprintf("Concise loading: %t", saved.Concise),
-			fmt.Sprintf("Full guidance: %t", saved.FullTemplate))
-		if saved.ByProvider != nil {
-			lines = append(lines, m.providerSummary(saved)...)
-		}
-		for _, item := range m.preview.Selection {
-			if item.Role == "required" {
-				lines = append(lines, "Required helper: "+item.Name)
-			}
-		}
-	}
-	for _, op := range m.preview.Operations {
-		if op.Action != "keep" {
-			lines = append(lines, terminalText(op.Provider+": "+op.Action+" "+op.Name), "  "+terminalText(op.Path))
-		}
-	}
-	// Saved preferences can contain untrusted paths as well as resource text.
-	for i := range lines {
-		lines[i] = terminalText(lines[i])
-	}
-	lines = append(lines, contentReviewLines(m.preview.Changes)...)
-	return lines
-}
-
 func outputDescription(path string) string {
 	if path == "" {
 		return "Repository output"
@@ -837,15 +777,22 @@ func outputDescription(path string) string {
 }
 
 func (m model) pageLines() []string {
-	if m.page < 2 {
+	if m.workflowSetup && m.page == agentsSetupPage {
+		return contentLines(m.workflowAgentBlocks())
+	}
+
+	if m.page == workflowsPage {
+		return m.workflowLines()
+	}
+	if m.page == agentsSetupPage || m.page == skillsPage {
 		return m.selectionLines()
 	}
-	if m.page == 3 {
+	if m.page == setupReviewPage {
 		draft := clone(m.draft)
 		if draft.ByProvider != nil {
 			draft.ByProvider[m.provider()] = install.ProviderSettings{Requested: draft.Requested, Retained: draft.Retained, Concise: draft.Concise, FullTemplate: draft.FullTemplate, Documentation: draft.Documentation, Output: draft.Output}
 		}
-		return append(m.providerSummary(draft), "Press s to preview and apply setup.")
+		return m.providerSummary(draft)
 	}
 	return m.settingsLines()
 }

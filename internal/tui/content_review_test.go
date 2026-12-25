@@ -139,7 +139,7 @@ func TestDevelopmentReviewRepeatedWorkingTreeLoop(t *testing.T) {
 				}
 			}
 			m = previewAction(t, m, install.Refresh)
-			if !strings.Contains(strings.Join(m.operationLines(), "\n"), "Installed content: unchanged.") {
+			if !strings.Contains(strings.Join(m.viewLines(), "\n"), "No changes to apply") {
 				t.Fatal("no-op review not labelled")
 			}
 		})
@@ -159,6 +159,7 @@ func TestStaleReviewRequiresCorrectAction(t *testing.T) {
 			m, base := backendFixture(t)
 			m.draft = settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}}
 			m = saveFixture(t, m)
+			writeMigrationFile(t, filepath.Join(m.root, ".agents/skills/productivity/commit-message/pending.txt"), []byte("pending change\n"))
 			m = previewAction(t, m, install.Refresh)
 			switch change {
 			case "source":
@@ -182,17 +183,17 @@ func TestStaleReviewRequiresCorrectAction(t *testing.T) {
 				t.Fatal("no apply command")
 			}
 			m, followup := complete(m, cmd)
-			if followup != nil || len(m.dialogs) != 0 || m.err == "" || !strings.Contains(m.notice, "Select Refresh installation") {
+			if followup != nil || len(m.dialogs) != 0 || m.err == "" || !strings.Contains(m.notice, "Choose Save") {
 				t.Fatalf("stale recovery: %s %s", m.err, m.notice)
 			}
 			if migrationSnapshot(t, base) != before {
 				t.Fatal("stale apply wrote files")
 			}
 			if change == "source" || change == "inventory" {
-				m.cursor = 1
-				m, cmd = press(m, "enter")
+				m.openSkills(homePage)
+				m, cmd = press(m, "s")
 				m, _ = complete(m, cmd)
-				if m.err != "" || m.preview.Plan.Request.Intent != install.Refresh || len(m.dialogs) == 0 {
+				if m.err != "" || m.preview.Plan.Request.Intent != install.Configure || len(m.dialogs) == 0 {
 					t.Fatal("refresh retry did not require review")
 				}
 			}
@@ -207,7 +208,7 @@ func TestStaleReviewRequiresCorrectAction(t *testing.T) {
 		if followup != nil {
 			t.Fatal("failure automatically retried")
 		}
-		expected := map[install.Intent]string{install.Configure: "Press s", install.Refresh: "Select Refresh installation", install.Migrate: "Select Migrate linked installation"}[intent]
+		expected := map[install.Intent]string{install.Configure: "Choose Save", install.Refresh: "Choose Save", install.Migrate: "Select Migrate linked installation"}[intent]
 		if !strings.Contains(m.notice, expected) {
 			t.Fatalf("wrong recovery for %s: %s", intent, m.notice)
 		}
@@ -217,7 +218,9 @@ func TestStaleReviewRequiresCorrectAction(t *testing.T) {
 func TestContentReviewControlsAndScrolling(t *testing.T) {
 	m, _ := readyModel(t, false)
 	m.width, m.height = 30, 8
-	m.dialogs = []dialog{{"Apply? [y/N]"}}
+	m.setReviewDialogs([]dialog{{"Apply? [y/N]"}})
+	m.preview.Desired = clone(m.saved)
+	m.preview.Operations = []operation{{Provider: "codex", Name: "fixture", Action: "update", Path: strings.Repeat("/long-destination", 30) + "\x1b[2J\r\u202e"}}
 	for i := 0; i < 150; i++ {
 		m.preview.Changes = append(m.preview.Changes, install.ContentChange{Provider: "codex", Name: "fixture", Path: fmt.Sprintf("resource-%03d", i), Kind: "modified", Before: &install.ContentState{Type: "file", Mode: 0644}, After: &install.ContentState{Type: "file", Mode: 0755}, Lines: []string{"- old", "+ new"}})
 	}
@@ -236,21 +239,21 @@ func TestContentReviewControlsAndScrolling(t *testing.T) {
 			t.Fatalf("missing %q", text)
 		}
 	}
-	m, _ = press(m, "v")
-	all := m.wrappedLines()
+	items := m.reviewItems()
+	width, height := m.viewportSize()
+	ph := height
+	all, _ := m.reviewTableRows(items, width)
 	covered := make([]bool, len(all))
-	m.manualScroll, m.scroll = true, 0
 	for {
-		offset := m.viewOffset()
-		_, height := m.viewportSize()
-		for i := offset; i < min(offset+height, len(all)); i++ {
+		offset := m.reviewScroll
+		for i := offset; i < min(offset+ph, len(all)); i++ {
 			covered[i] = true
 		}
 		next, cmd := press(m, "pgdown")
 		if cmd != nil {
 			t.Fatal("scroll triggered an action")
 		}
-		if next.viewOffset() == offset {
+		if next.reviewScroll == offset {
 			break
 		}
 		m = next
@@ -260,10 +263,10 @@ func TestContentReviewControlsAndScrolling(t *testing.T) {
 			t.Fatalf("review row %d unreachable", i)
 		}
 	}
-	for m.viewOffset() > 0 {
+	for m.reviewScroll > 0 {
 		m, _ = press(m, "pgup")
 	}
-	if !strings.Contains(m.View().Content, "pgup/pgdown") {
+	if !strings.Contains(m.pageShortcuts(), "PgUp/PgDn") {
 		t.Fatal("missing scroll controls")
 	}
 	// The original review collection and plan keep the source bytes unchanged.
@@ -272,44 +275,38 @@ func TestContentReviewControlsAndScrolling(t *testing.T) {
 	}
 }
 
-func TestReviewDefaultsToCompactSummary(t *testing.T) {
-	m, b := readyModel(t, true)
-	m.page = 4
-	m.preview.Desired = settings{Providers: []string{"codex", "claude"}, Output: "/tmp/output", Concise: true, FullTemplate: true}
+func TestReviewListsItemsAndAppliesOnce(t *testing.T) {
+	m, b := readyModel(t, false)
+	m.width, m.height = 160, 35
+	m.preview.Desired = clone(m.saved)
 	for i := 0; i < 100; i++ {
 		name := fmt.Sprintf("skill-%03d", i)
-		m.preview.Selection = append(m.preview.Selection, selection{Name: name})
 		m.preview.Operations = append(m.preview.Operations, operation{Provider: "codex", Action: "install", Name: name, Path: "/skills/" + name})
 		m.preview.Changes = append(m.preview.Changes, install.ContentChange{Provider: "codex", Name: name, Path: "/skills/" + name, Lines: []string{"+ detailed guidance text"}})
 	}
-	m.dialogs = []dialog{{"Create the Markdown output directory?\n/tmp/output\n[y/N]"}, {"Apply the reviewed changes? [y/N]"}}
+	m.outputPathsToCreate = []string{"/tmp/output"}
+	m.setReviewDialogs(m.confirmations())
 	before := m.View().Content
-	if !strings.Contains(strings.Join(m.viewLines(), "\n"), "/tmp/output") {
-		t.Fatal("directory confirmation hides the directory path")
-	}
-	for _, text := range []string{"Review changes", "Codex, Claude Code", "Skills selected: 100", "Changed paths: 100", "Create the Markdown output directory?", "[y/N]", "v view details"} {
+	for _, text := range []string{"101 to install", "skill-000", "/skills/skill-000", "Apply? [y/N]"} {
 		if !strings.Contains(ansi.Strip(before), text) {
-			t.Fatalf("compact review hides %q", text)
+			t.Fatalf("review hides %q", text)
 		}
 	}
-	if strings.Contains(before, "skill-000") || strings.Contains(before, "+ detailed guidance text") {
-		t.Fatal("compact review includes the skill list or file diffs")
-	}
 	m, cmd := press(m, "v")
-	if cmd != nil || !m.reviewDetails || m.viewOffset() != 0 || !strings.Contains(strings.Join(m.viewLines(), "\n"), "+ detailed guidance text") {
-		t.Fatal("details did not open at the beginning of the review")
+	if cmd != nil || m.View().Content != before || len(b.calls) != 0 {
+		t.Fatal("obsolete toggle changed review")
 	}
 	m, _ = press(m, "down")
-	if m.viewOffset() != 1 {
-		t.Fatal("arrow key did not scroll details")
-	}
-	m, cmd = press(m, "v")
-	if cmd != nil || m.reviewDetails || m.View().Content != before || len(b.calls) != 0 {
-		t.Fatal("returning to summary changed the preview or started an operation")
+	if m.reviewIndex != 1 || m.reviewScroll != 0 {
+		t.Fatal("arrow key did not select next item")
 	}
 	m, cmd = press(m, "y")
-	if cmd != nil || len(m.dialogs) != 1 || m.reviewDetails {
-		t.Fatal("directory confirmation bypassed the final apply confirmation")
+	if cmd == nil || len(m.dialogs) != 0 || !m.working() {
+		t.Fatal("apply did not start immediately")
+	}
+	m, _ = complete(m, cmd)
+	if strings.Join(b.calls, ",") != "apply" {
+		t.Fatal(b.calls)
 	}
 }
 
@@ -341,4 +338,19 @@ func TestMigrationReviewKeepsCopiedMembersAbsent(t *testing.T) {
 	if err != nil || cmd != nil || before.Revision != after.Revision || migrationSnapshot(t, base) != snapshot {
 		t.Fatal("migration review cancellation changed installation")
 	}
+}
+
+func (m model) operationLines() []string {
+	lines := []string{"Proposed changes:"}
+	for _, op := range m.preview.Operations {
+		if op.Action != "keep" {
+			lines = append(lines, terminalText(op.Provider+": "+op.Action+" "+op.Name), "  "+terminalText(op.Path))
+		}
+	}
+	// Saved preferences can contain untrusted paths as well as resource text.
+	for i := range lines {
+		lines[i] = terminalText(lines[i])
+	}
+	lines = append(lines, contentReviewLines(m.preview.Changes)...)
+	return lines
 }

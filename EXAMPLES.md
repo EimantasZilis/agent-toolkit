@@ -30,4 +30,5 @@ Setup is assumed.
 
 These examples cover a selection of skills. See the [full catalog](README.md#skill-catalog)
 for the rest, or [skill combinations and development workflows](docs/usage/workflows.md)
-to understand how they fit together.
+for the workflow guides also available in the TUI, including the brief-to-tickets
+entry point and short review-comment and clipboard combinations.
