@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -193,6 +194,40 @@ func TestConfirmationStatusKeepsPromptAtNarrowWidths(t *testing.T) {
 		text := ansi.Strip(m.statusLine(width))
 		if ansi.StringWidth(text) > width || strings.Count(text, "Apply? [y/N]") != 1 {
 			t.Fatalf("width %d: %q", width, text)
+		}
+	}
+}
+
+func TestCompactSkillsKeepsStatusAboveKeyboardHelp(t *testing.T) {
+	for _, size := range [][2]int{{40, 8}, {80, 8}, {18, 24}} {
+		for _, state := range []string{"pending", "error", "success", "working"} {
+			t.Run(fmt.Sprintf("%s/%dx%d", state, size[0], size[1]), func(t *testing.T) {
+				m, _ := readyModel(t, false)
+				m.catalog = selectionCatalog()
+				m.openSkills(homePage)
+				m.width, m.height = size[0], size[1]
+				want := "Unsaved"
+				switch state {
+				case "pending":
+					m.draft.Concise = true
+				case "error":
+					m.err, want = "preview failed", "full error"
+				case "success":
+					m.setNotice("Applied. Start a new agent session.", feedbackSuccess)
+					want = "Applied."
+					if m.width >= 40 {
+						want = m.notice
+					}
+				case "working":
+					m.setWorking(true)
+					want = "Working"
+				}
+				view := ansi.Strip(m.View().Content)
+				rows := strings.Split(view, "\n")
+				if len(rows) > m.height || !strings.Contains(rows[len(rows)-2], want) {
+					t.Fatalf("status %q missing above keyboard help:\n%s", want, view)
+				}
+			})
 		}
 	}
 }

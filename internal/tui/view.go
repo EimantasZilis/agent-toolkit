@@ -91,8 +91,10 @@ func (m model) View() tea.View {
 
 func (m model) navigationHeader(width int) string {
 	// On very narrow terminals, reserve the row for the current page.
+	parts := strings.Split(m.breadcrumb(), " › ")
+	current := terminalText(parts[len(parts)-1])
 	title := ""
-	if width >= 32 {
+	if width >= 32 && ansi.StringWidth("agent-toolkit: ")+ansi.StringWidth(current) <= width {
 		title = m.style("agent-toolkit: ", "title")
 		width -= ansi.StringWidth(title)
 	}
@@ -100,8 +102,6 @@ func (m model) navigationHeader(width int) string {
 	path := m.style(terminalText(m.breadcrumb()), "muted")
 	// Keep the current page visible when its ancestors exceed the header width.
 	if length := ansi.StringWidth(path); length > width {
-		parts := strings.Split(m.breadcrumb(), " › ")
-		current := terminalText(parts[len(parts)-1])
 		if ansi.StringWidth(current) <= width && ansi.StringWidth(current)+2 > width {
 			return title + m.style(current, "muted")
 		}

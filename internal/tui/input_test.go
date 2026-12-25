@@ -37,6 +37,9 @@ func TestInputAreaStaysVisible(t *testing.T) {
 					index := m.height - 5
 					if m.width < 20 || m.height < 10 {
 						index = max(0, m.height-2)
+						if m.layout().status {
+							index--
+						}
 					}
 					if !strings.Contains(rows[index], "│") {
 						t.Fatalf("input cursor missing at row %d: %q", index, rows[index])

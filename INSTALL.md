@@ -28,7 +28,8 @@ selected. Choose Set up, select agents and skills, then review before applying.
 No agents or starter skills are preselected. Customize Settings afterward.
 Later launches open Home with Workflows, Skills, and Settings. Skills
 handles selection and refresh; Settings → Agents handles adding agents and toolkit removal.
-Linked-install migration and complete removal live under Settings → Agents → Maintenance.
+Linked-install migration is available under **Settings → Agents** when applicable.
+Complete removal is under **Settings → Uninstall**.
 See the [TUI controls](docs/usage/tui.md).
 
 Local management is interactive. The former Bash scripts and the `install`,
@@ -96,7 +97,7 @@ The TUI preserves:
 - Existing ownership markers.
 
 Settings are read as data
-without shell evaluation. Change preferences through Configure; avoid editing
+without shell evaluation. Change preferences through Settings; avoid editing
 state files directly. Inventory records observations and cannot grant ownership
 of user files.
 
@@ -175,17 +176,18 @@ review. Draft skills remain selectable; Development needs no eligibility change.
 2. Run `make run` or `go run ./cmd/agent-toolkit` from that checkout.
 3. Select skills during initial setup, or open **Skills** and choose **Save** to use
    your saved selection and preferences.
-4. Review the change summary. Press `v` for paths, file diffs, and permission
-   transitions; use Page Up and Page Down to inspect the details. Press `y` to apply; ↵, No, Esc, and
-   Backspace cancel.
+4. Review the **Change**, **Item**, **Agent**, and **Destination** table. Use
+   Up/Down to select an item and Page Up/Page Down to scroll. Press `y` to apply;
+   Enter, `n`, Esc, and Backspace cancel.
 5. Test the skill in a new agent session for each selected provider.
 6. Repeat the edit, review, apply, and new-session test loop before committing.
 
-The review includes instructions, nested resources, scripts, Codex adapters, and
-managed guidance blocks. It shows text changes and old/new file types and modes.
-Binary changes show byte counts and SHA-256 checksums. Text excerpts are limited
-to 100 lines or 8192 bytes per file, with a visible truncation notice. Every
-changed path remains listed. Surrounding user guidance stays outside the review.
+The review summarizes pending installations, removals, and updates, including
+updates to resources and adapters within retained skills and managed guidance.
+It shows destinations, relevant helper explanations, native package overlaps,
+and before → after settings values. Unchanged items are omitted. File diffs,
+individual file listings, permission modes, and binary checksums are not shown.
+The fixed footer shows combined totals and the single **Apply? [y/N]** prompt.
 
 Review uses the current selections and guidance/output preferences, including
 pending edits. Source edits leave installed copies unchanged until apply. Removing
@@ -226,7 +228,7 @@ before installation. Do not downgrade ownership records in place.
 
 ## Uninstall local skills
 
-Run the TUI and choose Uninstall. Review the managed paths and explicitly confirm
+Run the TUI and choose **Settings → Uninstall**. Review the managed paths and explicitly confirm
 the final prompt. Successful uninstall removes verified managed skills, guidance,
 and saved settings in one transaction. Surrounding user guidance, unrelated files,
 Markdown artifacts, and native plugins remain.

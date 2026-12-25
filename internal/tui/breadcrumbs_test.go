@@ -111,6 +111,19 @@ func TestReviewBreadcrumbKeepsCurrentPageVisible(t *testing.T) {
 	}
 }
 
+func TestNarrowHeaderPrioritizesCurrentPageOverAppTitle(t *testing.T) {
+	m, _ := readyModel(t, true)
+	for _, page := range []route{settingsPage, setupReviewPage} {
+		m.page = page
+		for _, width := range []int{20, 31, 32, 33, 34, 40, 80} {
+			header := ansi.Strip(m.navigationHeader(width))
+			if !strings.Contains(header, m.routeLabel()) || ansi.StringWidth(header) > width {
+				t.Fatalf("width %d: page %q missing or header too wide: %q", width, m.routeLabel(), header)
+			}
+		}
+	}
+}
+
 func TestSkillsBreadcrumbPreservesEntryRoute(t *testing.T) {
 	m, _ := readyModel(t, false)
 	m.openSkills(homePage)

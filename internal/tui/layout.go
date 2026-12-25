@@ -1,8 +1,8 @@
 package tui
 
 // screenLayout allocates fixed regions before the independently scrolling body.
-// Compact screens omit status and framing explicitly; fields take precedence
-// when there is not enough space for every region.
+// Compact screens retain actionable status; fields take precedence when there
+// is not enough space for every region.
 type screenLayout struct {
 	width, bodyWidth, bodyHeight int
 	framed                       bool
@@ -32,6 +32,9 @@ func (m model) layout() screenLayout {
 	}
 	// A narrow review needs a separate confirmation row to keep Quit visible.
 	g.status = m.overlay == reviewOverlay && w < 15 && remaining >= 3 && len(m.reviewItems()) > 0
+	if m.overlay != reviewOverlay && remaining >= 3 {
+		g.status = m.page == skillsPage || m.dirty() || m.notice != "" || m.err != "" || m.working()
+	}
 	if g.status {
 		remaining--
 	}

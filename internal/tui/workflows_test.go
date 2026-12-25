@@ -275,10 +275,18 @@ func TestWorkflowStepRequirementsAndResults(t *testing.T) {
 			}
 			m.workflowStepIndex = selected
 			guide := strings.Join(m.workflowGuideLines(), "\n")
-			for _, redundant := range []string{"Replace placeholders", "Details ["} {
-				if strings.Contains(guide, redundant) {
-					t.Fatalf("redundant guidance remains: %s", redundant)
-				}
+			if strings.Contains(guide, "Details [") {
+				t.Fatal("redundant details toggle remains")
+			}
+			wantGuidance := 0
+			if selected == 0 {
+				wantGuidance = 1
+			}
+			if strings.Count(guide, "Replace <placeholders>") != wantGuidance {
+				t.Fatal("placeholder guidance must appear once near the first example")
+			}
+			if selected == 0 && strings.Index(guide, "Replace <placeholders>") > strings.Index(guide, "Example prompt") {
+				t.Fatal("placeholder guidance must precede the first example")
 			}
 			for _, label := range []string{"Description: ", "Example prompt"} {
 				if !strings.Contains(guide, "\n\n"+label) {
@@ -306,7 +314,7 @@ func TestWorkflowStepRequirementsAndResults(t *testing.T) {
 				if strings.HasPrefix(line, " ") {
 					t.Fatalf("section must be flush left for %s: %q", entry.step.skill, line)
 				}
-				if line != "" && line != "Example prompt" && !strings.HasPrefix(line, "> ") {
+				if line != "" && line != "Example prompt" && !strings.HasPrefix(line, "> ") && !strings.HasPrefix(line, "Replace <placeholders>") {
 					label, _, _ := strings.Cut(line, ":")
 					if !slices.Contains([]string{"Description", "When", "Requires", "Returns", "Next"}, label) {
 						t.Fatalf("guidance outside a section: %q", line)
@@ -439,6 +447,45 @@ func TestWorkflowReadinessStaysWithSetup(t *testing.T) {
 	missing := ansi.Strip(strings.Join(m.workflowActionRows(80), "\n"))
 	if !strings.Contains(missing, "skills missing") {
 		t.Fatal("missing skill count must remain visible")
+	}
+}
+
+func TestShortWorkflowGuideKeepsInstallationStatus(t *testing.T) {
+	for _, size := range [][2]int{{80, 10}, {40, 12}, {20, 8}, {120, 10}} {
+		for _, agents := range [][]string{{"codex"}, {"codex", "claude"}} {
+			t.Run(fmt.Sprintf("%dx%d/%d agents", size[0], size[1], len(agents)), func(t *testing.T) {
+				m, _ := workflowModel(t)
+				m.saved.Providers = agents
+				m.draft = clone(m.saved)
+				m.width, m.height, m.workflowOpen = size[0], size[1], true
+				m.status.Observed = map[string][]string{}
+				for _, id := range agents {
+					m.status.Observed[id] = []string{"concise-output"}
+				}
+				for _, ready := range []bool{false, true} {
+					for _, id := range agents {
+						if ready {
+							m.status.Observed[id] = m.workflowSkills()
+						}
+					}
+					for range 2 {
+						view := ansi.Strip(m.View().Content)
+						text := strings.Join(strings.Fields(view), " ")
+						want := "missing"
+						if ready {
+							want = "installed"
+						}
+						if !strings.Contains(text, want) || !strings.Contains(view, "> ") || len(strings.Split(view, "\n")) > m.height {
+							t.Fatalf("installation status or selected step hidden:\n%s", view)
+						}
+						if !ready && !strings.Contains(text, "3 workflow skills missing") && !strings.Contains(text, fmt.Sprintf("%d missing", 3*len(agents))) {
+							t.Fatalf("missing count hidden:\n%s", view)
+						}
+						m, _ = press(m, "pgdown")
+					}
+				}
+			})
+		}
 	}
 }
 

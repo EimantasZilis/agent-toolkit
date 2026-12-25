@@ -68,7 +68,7 @@ func (m model) workflowStepContent(width int) renderedContent {
 			group = entry.group
 			blocks = append(blocks, paragraph(""), paragraph(group), paragraph(""))
 		}
-		blocks = append(blocks, menuItem(fmt.Sprint(i), fmt.Sprintf("%d. %s", entry.number, entry.step.label()), "", i == m.workflowStepIndex))
+		blocks = append(blocks, menuItem(fmt.Sprint(i), fmt.Sprintf("%d. %s", entry.number, entry.step.label()), stepSummary(entry.step), i == m.workflowStepIndex))
 	}
 	return m.renderContent(blocks, width, "Step")
 }

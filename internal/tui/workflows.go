@@ -3,6 +3,8 @@ package tui
 import (
 	"fmt"
 	"slices"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // A step invokes a skill or offers alternative paths. Skill steps describe
@@ -320,7 +322,11 @@ func (m model) workflowActionProviders() []string {
 
 func (m model) workflowGuideBlocks() []contentBlock {
 	step := m.workflowEntries()[m.workflowStepIndex].step
-	blocks := []contentBlock{heading(step.label()), paragraph(""), labelled("Description", stepSummary(step)), labelled("When", step.when), labelled("Requires", step.requires), paragraph(""), {kind: promptBlock, text: step.prompt}, paragraph(""), labelled("Returns", step.returns)}
+	blocks := []contentBlock{heading(step.label()), paragraph(""), labelled("Description", stepSummary(step)), labelled("When", step.when), labelled("Requires", step.requires), paragraph("")}
+	if m.workflowStepIndex == 0 {
+		blocks = append(blocks, paragraph("Replace <placeholders> with your task's paths, links, or details."), paragraph(""))
+	}
+	blocks = append(blocks, contentBlock{kind: promptBlock, text: step.prompt}, paragraph(""), labelled("Returns", step.returns))
 	if step.next != "" {
 		blocks = append(blocks, labelled("Next", step.next))
 	}
@@ -367,11 +373,46 @@ func (m model) workflowRender(blocks []contentBlock, width int) []string {
 }
 
 func (m model) workflowGuideHeight(width, height int) int {
-	actions := m.workflowActionRows(width)
-	if height-len(actions)-1 < 3 {
-		return height
+	height -= len(m.workflowStatusRows(width, height))
+	if height >= 4 {
+		height-- // Separate status only when both guide panes still fit.
 	}
-	return height - len(actions) - 1
+	return height
+}
+
+// workflowStatusRows reserves two rows for the guide's list and preview. When
+// per-agent status would displace either pane, show one installation summary.
+func (m model) workflowStatusRows(width, height int) []string {
+	if height < 3 {
+		return nil
+	}
+	rows := m.workflowActionRows(width)
+	if len(rows) <= height-2 {
+		return rows
+	}
+	ids := m.installedProviders()
+	text := "Set up an agent first."
+	if len(ids) > 0 {
+		missing := 0
+		for _, id := range ids {
+			for _, name := range m.workflowSkills() {
+				if !slices.Contains(m.status.Observed[id], name) {
+					missing++
+				}
+			}
+		}
+		text = "All skills installed"
+		if missing > 0 {
+			text = fmt.Sprintf("%d skills missing", missing)
+			if missing == 1 {
+				text = "1 skill missing"
+			}
+		}
+		if len(ids) > 1 && missing > 0 {
+			text = fmt.Sprintf("%d missing · %d agents", missing, len(ids))
+		}
+	}
+	return []string{m.style(ansi.Truncate(text, width, "…"), "muted")}
 }
 
 func (m model) workflowActionRows(width int) []string {
@@ -416,11 +457,11 @@ func (m model) workflowRows(width int) []string {
 
 	bodyHeight := m.workflowGuideHeight(width, height)
 	body := m.workflowCompactRows(width, bodyHeight)
-	if bodyHeight == height {
-		return body
+	status := m.workflowStatusRows(width, height)
+	if bodyHeight+len(status) < height {
+		body = append(body, "")
 	}
-	body = append(body, "")
-	return append(body, m.workflowActionRows(width)...)
+	return append(body, status...)
 }
 
 func (m model) workflowVisible() bool {
