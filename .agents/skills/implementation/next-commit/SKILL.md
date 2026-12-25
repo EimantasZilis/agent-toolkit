@@ -23,7 +23,7 @@ another unit. The plan's producer skill does not need to be installed.
 1. Find the active phase ([-], otherwise first [ ]) and open its phase file.
 2. Check the current branch without switching; pause on main or master.
 3. Before editing code, inspect the planned implementation paths and apply
-   relevant language standards.
+   relevant language standards. Apply `generic-coding-standards` when installed.
 4. Implement only the first unchecked commit, with no scope expansion. Include
    formatting changes in the unit and rerun validation after any changes.
 5. Run that commit's validation, or the phase exit checks if none is defined.

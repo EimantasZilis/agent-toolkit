@@ -1,8 +1,8 @@
 # agent-toolkit guidance
 
-For code edits or reviews, use relevant installed coding standards packs such
-as `python-standards` when available. Otherwise follow repository conventions
-and configured checks.
+For code edits or reviews, apply `generic-coding-standards` alongside relevant
+language and framework standards when installed. Otherwise follow repository
+conventions and configured checks.
 
 Repository-specific guidance wins.
 

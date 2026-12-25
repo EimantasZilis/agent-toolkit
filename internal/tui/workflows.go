@@ -83,7 +83,7 @@ var workflows = []workflow{
 	},
 	{
 		name:    "Implement a plan",
-		purpose: "Implement development plan on a feature branch.",
+		purpose: "Implement a plan on a feature branch. When installed, generic-coding-standards helps avoid duplicated rules.",
 		steps: []workflowStep{
 			{alternatives: []workflowPath{
 				{
@@ -125,7 +125,7 @@ var workflows = []workflow{
 	},
 	{
 		name:    "Prepare a pull request",
-		purpose: "Review completed work and prepare evidence for a pull request.",
+		purpose: "Gather evidence for a pull request. When installed, generic-coding-standards checks for gaps in tests.",
 		steps: []workflowStep{
 			{
 				skill:    "review-branch",
@@ -155,7 +155,7 @@ var workflows = []workflow{
 	},
 	{
 		name:    "Review a pull request",
-		purpose: "Review a pull request and turn findings into focused review comments.",
+		purpose: "Draft review comments. When installed, generic-coding-standards checks for hidden state changes and duplicated rules.",
 		steps: []workflowStep{
 			{
 				skill:    "review-branch",

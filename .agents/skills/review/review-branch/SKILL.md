@@ -113,9 +113,10 @@ Report only actionable concerns. Check, as applicable:
 - permissions, boundary, compatibility, deployment, or test risks;
 - language-specific convention problems visible in the changed code.
 
-Before reviewing code, apply relevant language standards. Optional integrations
-do not authorize running checks during this static review. Report only violations
-visible in this diff, not hypothetical cleanup.
+Before reviewing code, apply relevant language standards. Apply
+`generic-coding-standards` when installed. Optional integrations do not authorize
+running checks during this static review. Report only violations visible in
+this diff, not hypothetical cleanup.
 
 ## Findings format
 
