@@ -67,15 +67,16 @@ and storage details.
 Supporting details use muted text; selected actions have a visible
 marker. Home, workflow navigation and steps, agent menus, and Settings navigation
 use labelled tables with action and description columns. Within a workflow guide,
-the step list shows only step labels; descriptions appear in the preview pane. Descriptions use
+the step list shows skill names and brief descriptions; the preview gives the full
+step details. Descriptions use
 regular-weight muted text. At narrow widths, each description sits below its
 label, indented two spaces beyond it; wrapped lines retain that indentation.
 Labels and descriptions wrap without truncation. Status and selection remain
 understandable without colour.
 
 Skills shows one agent at a time, with a hierarchical **Skill / category**
-column, **Installed**, and **Notes**. Installed contains only Yes or
-No for skills; category cells stay blank. Checkboxes describe the selection
+column, **Installed**, and **Notes**. Installed shows `✓` for installed skills
+and stays blank for other skills and categories. Checkboxes describe the selection
 after applying changes. Category checkboxes show none, some, or all selected,
 without counters. The summary shows current installations and pending additions
 and removals. Review includes changes for all agents.
@@ -154,14 +155,15 @@ While editing a path, Backspace deletes the previous character. Esc or Ctrl+C re
 the original path and leaves editing.
 
 The header and footer stay visible while content scrolls. Skill descriptions come from each skill's `SKILL.md` metadata and stay visible in the description pane. Long descriptions wrap and can be scrolled with Page Up/Down.
-Partially selected categories use `[-]` and show selection counts. Review keeps its confirmation visible while details scroll.
+Partially selected categories use `[-]` without selection counts. Review keeps its confirmation visible while details scroll.
 
 ## Settings
 
 - **Skills:** required helpers are included automatically. Removing a parent
   keeps its installed helpers for that provider; remove unused helpers individually.
-  Use the first row to select or deselect all skills with ↵. The `a` shortcut
-  performs the same action. Automatic concise loading and retained helpers
+  Press `a` to select or deselect eligible skills for the current agent, limited
+  to matching skills while searching. Enter expands or collapses a category;
+  Space toggles its eligible matching skills. Automatic concise loading and retained helpers
   follow the same rules as category selection.
 - **Settings — storage:** choose one repo-local or external absolute path for all
   providers. Output is grouped by skill and branch, with repository first for
@@ -243,8 +245,8 @@ Settings → Agents menu. Migration is a separate review; Save and Uninstall nev
 
 1. Back up managed provider directories, guidance and its markers, and both
    saved state files together. Keep the original checkout available.
-2. Choose **Migrate linked installation**. Review link-to-copy changes, resource
-   content and modes, rendered instruction changes, and changed managed guidance.
+2. Choose **Migrate linked installation**. Review link-to-copy changes,
+   destinations, and pending managed guidance and settings changes.
    Unchanged saved preferences are omitted. Use Page Up and Page Down to inspect long previews.
 3. Press `y` to convert. ↵, No, Esc, and Backspace cancel without writes.
 4. Start a new agent session after successful conversion.
@@ -328,8 +330,11 @@ Requirements describe what each skill uses; returns describe its result.
 For example, `ticket-context` returns a context brief that `ticket-to-plan`
 can use alongside the ticket.
 
-Example prompts appear beside their steps in the same guide. Workflow skill
-installation status stays visible below the guide. For configured installations, keyboard help shows
+Each workflow step has a description beside its skill name, or underneath it
+when columns cannot fit. Example prompts appear in the same guide. Workflow skill
+installation status stays visible below the guide. Short layouts combine the
+missing skill counts across agents to preserve room for the guide and preview.
+For configured installations, keyboard help shows
 Enter to set up required skills.
 The status says whether all workflow skills are installed or how many are
 missing for each agent. Browsing never edits an installation draft. Run the
@@ -338,8 +343,9 @@ prompts in your agent session.
 Each example has an **Example prompt** label above a quote block with a thin
 left rule, contrasting background shading, and italic text. The label uses
 the same regular-weight muted style as supporting text. The rule remains
-visible on wrapped lines and without colour. Replace placeholders such as
-`<ticket>` with the relevant paths or links.
+visible on wrapped lines and without colour. The guide explains placeholders
+once near its first example. Replace placeholders such as `<ticket>` with the
+relevant paths, links, or task details.
 
 Press Enter to set up required skills, then select a configured agent and press Enter to open Skills. Opening this view adds no new selections. Select missing skills to install;
 required helpers are selected automatically. Existing saved selections are kept.
@@ -380,9 +386,10 @@ After Enter, active search filters remain in this area, labelled by agent, while
 ### Contextual feedback and compact controls
 
 Skills keeps action feedback and pending configuration visible in the fixed status
-area. Errors and active operations take priority over installation counts. Narrow
-layouts use shorter counts and omit whole secondary shortcuts rather than showing
-partial commands. Detailed Help retains the full applicable controls.
+area, including in compact views. Errors and active operations take priority over
+installation counts. Narrow layouts use shorter counts and omit whole secondary
+shortcuts rather than showing partial commands. Detailed Help retains the full
+applicable controls.
 Success instructions survive navigation until another action replaces them.
 Protected-skill explanations clear when focus or search changes; undoing all
 pending changes clears staged-selection feedback. Installation counts appear

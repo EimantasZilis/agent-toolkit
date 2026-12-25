@@ -131,8 +131,12 @@ func TestWorkflowStepTablePreservesSelectionAndPaths(t *testing.T) {
 					t.Fatal("selected step is not the scrolling anchor")
 				}
 				body := ansi.Strip(strings.Join(rows, "\n"))
-				if !strings.Contains(body, "  Step") || strings.Contains(body, "Description") {
-					t.Fatal("step table must show only the Step column")
+				if !strings.Contains(body, "  Step") || !strings.Contains(body, "Description") {
+					t.Fatal("step table must label its Step and Description columns")
+				}
+				text := strings.Join(strings.Fields(body), " ")
+				if !strings.Contains(text, stepSummary(entry.step)) {
+					t.Fatal("step description missing from table")
 				}
 				if entry.group != "" && width >= 80 && !strings.Contains(body, entry.group) {
 					t.Fatal("step table lost its alternative path")

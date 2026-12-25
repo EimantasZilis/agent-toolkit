@@ -96,7 +96,8 @@ skills remain selectable, and no eligibility change is required.
 1. Edit the skill and its resources in your checkout without committing.
 2. Run `make run` or `go run ./cmd/agent-toolkit` from that checkout.
 3. Select the skill in initial setup, or open **Skills** and choose **Save** to reuse
-   saved preferences. Review content changes and permission modes, then apply.
+   saved preferences. Review pending updates, destinations, and settings changes,
+   then apply.
 4. Start a new agent session for each selected provider and test the behavior.
 5. Repeat the loop before committing. Run the required repository checks before
    reporting the change complete.

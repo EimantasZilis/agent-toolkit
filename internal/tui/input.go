@@ -112,7 +112,11 @@ func (m model) compactView(g screenLayout) string {
 		rows = append(rows, fields[:min(g.fields, len(fields))]...)
 	}
 	if g.status {
-		rows = append(rows, m.style("[y/N]", "accent"))
+		status := m.statusLine(g.bodyWidth)
+		if m.overlay == reviewOverlay {
+			status = m.style("[y/N]", "accent")
+		}
+		rows = append(rows, status)
 	}
 	if g.help {
 		shortcuts := m.shortcuts()

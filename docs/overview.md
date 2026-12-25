@@ -38,7 +38,8 @@ plugin guide records provider compatibility and runtime verification.
 2. **Use it locally without committing:** run `make run` or
    `go run ./cmd/agent-toolkit` from the edited checkout. Select skills initially,
    or open **Skills** and choose **Save** to preserve saved preferences. Review
-   changed paths, text, and permissions, then apply.
+   pending installations, removals, updates, destinations, and settings changes,
+   then apply.
 3. **Test and repeat:** start a new agent session for each selected provider.
    Edit instructions and resources again, review, apply, and test before
    committing. Source edits leave installed copies unchanged until apply. Drafts
