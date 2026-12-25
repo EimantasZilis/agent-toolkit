@@ -34,8 +34,9 @@ exit checks pass.
 Do not stage or commit managed output artifacts.
 
 Before editing code for every unit, inspect the planned implementation paths
-and apply relevant language standards. Include formatting changes in that unit
-and rerun validation before committing. Never push.
+and apply relevant language standards. Apply `generic-coding-standards` when
+installed. Include formatting changes in that unit and rerun validation before
+committing. Never push.
 
 If validation or standards checks fail, or work is cancelled, stop with prior
 commits and accurate planning state intact. If the plan no longer matches

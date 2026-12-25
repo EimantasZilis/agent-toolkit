@@ -19,8 +19,10 @@ you do not need to follow a planning workflow.
 The local terminal UI lets you install the starter skills for Codex, Claude
 Code, or both. The Global settings page provides separate controls for coding
 guidance, documentation guidance, and concise replies, plus shared Markdown
-output storage. Global provider files route to internal instruction modules
-and the installed concise-output skill.
+output storage. Enabling **Coding guidance** applies
+[generic-coding-standards](.agents/skills/coding/generic-coding-standards/SKILL.md)
+to code edits and reviews directly from this clone. No separate installation
+is needed for those checks.
 
 **Prerequisites:** Git, the Go version declared in `go.mod`, and an installed,
 signed-in Codex or Claude Code client. Make is optional. Run the following in a
@@ -71,8 +73,12 @@ result, or [browse examples by task](EXAMPLES.md).
 
 - **Clear writing:** plain English answers and documentation, with details
   introduced gradually.
-- **Coding standards:** guidance for Python, JavaScript, TypeScript, Go,
-  Ruby/Rails, and Bash.
+- **Coding standards:** every language raises questions like where a business
+  rule belongs, how failures reach callers, and which behavior tests should
+  cover. [generic-coding-standards](docs/usage/workflows.md#coding-standards-in-practice)
+  applies the same checks during implementation and review. Packs for Python,
+  JavaScript, TypeScript, Go, Ruby/Rails, and Bash add language and framework
+  conventions.
 - **Planning:** feasibility checks, tickets, and implementation plans.
 - **Implementation:** one planned unit or a full phase at a time.
 - **Review:** code review, security assessment, and manual test cases.
@@ -81,6 +87,7 @@ result, or [browse examples by task](EXAMPLES.md).
 
 | Category | Pack | Purpose |
 | --- | --- | --- |
+| coding | [generic-coding-standards](.agents/skills/coding/generic-coding-standards/SKILL.md) | Write and review code across languages. Scale investigation and verification to risk. Check readability, duplicated rules, responsibilities, state changes, failure handling, and tests. |
 | coding | [bash-standards](.agents/skills/coding/bash-standards/SKILL.md) | Routed Bash engineering guidance. |
 | coding | [define-coding-standards](.agents/skills/coding/define-coding-standards/SKILL.md) | Build a language standards pack. |
 | coding | [golang-standards](.agents/skills/coding/golang-standards/SKILL.md) | Routed Go engineering guidance. |

@@ -20,7 +20,7 @@ func (m model) focusedSkillName() string {
 func skillGroupDescription(category string) string {
 	switch category {
 	case "coding":
-		return "Coding standards and engineering practices. Establish consistent conventions for writing, maintaining, and reviewing code across languages and frameworks."
+		return "Use the same checks when writing and reviewing code in any language. Look for unclear names, duplicated rules, and unhandled failures. Language packs add local idioms."
 	case "implementation":
 		return "Implement and build features. Carry planned work through to working code in manageable steps, with verification and progress tracking."
 	case "other":

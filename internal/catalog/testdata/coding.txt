@@ -1,5 +1,6 @@
 bash-standards
 define-coding-standards
+generic-coding-standards
 golang-standards
 javascript-standards
 python-standards

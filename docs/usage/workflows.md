@@ -28,8 +28,33 @@ input you already have.
 `plan-review` separately after revisions or when another readiness check is
 needed. Resolve findings and open decisions before implementation.
 
-For the implementation choice, `next-commit` leaves changes uncommitted:
-inspect and stage them before `commit-message`, then commit separately.
+### Coding standards in practice
+
+A change can follow every language convention and still break a caller.
+To catch those risks during both implementation and review,
+`generic-coding-standards` checks whether names make sense at the call site,
+which code owns each rule, what state changes, how failures reach callers,
+and whether tests cover observable outcomes.
+
+For example, an invoice preview and checkout must agree on the discount.
+Calculating it in one place keeps the two totals consistent when the policy
+changes. A refund uses the discount recorded at purchase. Recalculating it
+under today's policy could give the customer the wrong amount.
+
+Enable **Coding guidance** to apply `generic-coding-standards` to all code
+edits and reviews. With that setting off, installing the skill separately
+lets you invoke it directly and enables it during `next-commit`,
+`next-phase`, and `review-branch`. Language packs add specific conventions,
+such as how to raise and handle exceptions in Python.
+
+**Example prompt**
+
+> *Use generic-coding-standards and python-standards to review the checkout diff for duplicated discount rules and suggest where the calculation belongs.*
+
+### Implementation and review handoffs
+
+`next-commit` leaves changes uncommitted.
+Inspect and stage them before `commit-message`, then commit separately.
 `next-phase` validates and commits each remaining unit in the active phase
 locally. Repeat the chosen approach until the planned work is complete.
 
