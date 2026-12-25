@@ -25,12 +25,12 @@ func TestPageBreadcrumbHierarchy(t *testing.T) {
 		{name: "setup review", page: 3, want: "Home › Set up › Review installation"},
 		{name: "workflows", page: workflowsPage, want: "Home › Workflows"},
 		{name: "workflow", page: workflowsPage, configure: func(m *model) { m.workflowOpen = true }, want: "Home › Workflows › " + workflows[0].name},
-		{name: "help", page: 1, configure: func(m *model) { m.help = true }, want: "Home › Set up › Skills › Keyboard help"},
-		{name: "error", page: managementPage, configure: func(m *model) { m.errorReview = true }, want: "Home › Settings › Agents › Operation error"},
-		{name: "conflict", page: managementPage, configure: func(m *model) { m.conflictReview = true }, want: "Home › Settings › Agents › Installation blocked"},
-		{name: "summary", page: managementPage, configure: func(m *model) { m.dialogs = []dialog{{"Apply? [y/N]"}} }, want: "Home › Settings › Agents › Review changes"},
+		{name: "help", page: 1, configure: func(m *model) { m.setOverlayFlag(helpOverlay, true) }, want: "Home › Set up › Skills › Keyboard help"},
+		{name: "error", page: managementPage, configure: func(m *model) { m.setOverlayFlag(errorOverlay, true) }, want: "Home › Settings › Agents › Operation error"},
+		{name: "conflict", page: managementPage, configure: func(m *model) { m.setOverlayFlag(conflictOverlay, true) }, want: "Home › Settings › Agents › Installation blocked"},
+		{name: "summary", page: managementPage, configure: func(m *model) { m.setReviewDialogs([]dialog{{"Apply? [y/N]"}}) }, want: "Home › Settings › Agents › Review changes"},
 		{name: "details", page: managementPage, configure: func(m *model) {
-			m.dialogs = []dialog{{"Apply? [y/N]"}}
+			m.setReviewDialogs([]dialog{{"Apply? [y/N]"}})
 		}, want: "Home › Settings › Agents › Review changes"},
 		{name: "loading", page: homePage, configure: func(m *model) { m.loaded = false }, want: "Home › Loading"},
 	}
@@ -101,7 +101,8 @@ func TestWorkflowBreadcrumbNavigation(t *testing.T) {
 
 func TestReviewBreadcrumbKeepsCurrentPageVisible(t *testing.T) {
 	m, _ := readyModel(t, false)
-	m.page, m.dialogs = 1, []dialog{{"Apply? [y/N]"}}
+	m.page = 1
+	m.setReviewDialogs([]dialog{{"Apply? [y/N]"}})
 	for _, width := range []int{16, 20, 40, 80, 160} {
 		header := ansi.Strip(m.navigationHeader(width))
 		if !strings.Contains(header, "Review changes") || strings.Contains(header, "[Summary]") || ansi.StringWidth(header) > width {
@@ -116,7 +117,7 @@ func TestSkillsBreadcrumbPreservesEntryRoute(t *testing.T) {
 	assertBreadcrumb(t, m, "Home › Skills")
 	m.managedAgent = "codex"
 	m.openSkills(agentPage)
-	assertBreadcrumb(t, m, "Home › Settings › Agents › Codex › Skills")
+	assertBreadcrumb(t, m, "Home › Settings › Agents › Codex › Manage skills › Skills")
 	m, _ = press(m, "esc")
 	assertBreadcrumb(t, m, "Home › Settings › Agents › Codex")
 }
@@ -127,7 +128,7 @@ func TestSetupReviewBreadcrumbPreservesEntryRoute(t *testing.T) {
 	m, _ = press(m, "enter")
 	m, _ = press(m, "enter")
 	path := "Home › Workflows › Plan a change › Set up required skills › Skills"
-	m.dialogs = []dialog{{"Apply? [y/N]"}}
+	m.setReviewDialogs([]dialog{{"Apply? [y/N]"}})
 	assertBreadcrumb(t, m, path+" › Review changes")
 	m, _ = press(m, "v")
 	assertBreadcrumb(t, m, path+" › Review changes")

@@ -77,7 +77,7 @@ func TestGlobalInstructionsStayWithinSelectedAgent(t *testing.T) {
 				}
 			}
 			m, _ = press(m, "esc")
-			if !m.unsaved {
+			if m.overlay != unsavedOverlayKind {
 				t.Fatal("leaving instructions must resolve pending changes")
 			}
 			m, _ = press(m, "esc")

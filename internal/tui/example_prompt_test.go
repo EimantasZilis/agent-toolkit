@@ -9,15 +9,9 @@ import (
 
 func TestExamplePromptWrapping(t *testing.T) {
 	m, _ := workflowModel(t)
-	if _, ok := m.examplePromptRows("> Set up required skills", 80); ok {
-		t.Fatal("focused action must remain selectable, not render as a prompt")
-	}
 	for _, indent := range []string{"   ", "     "} {
 		for _, width := range []int{1, 2, 3, 12, 24, 80} {
-			rows, ok := m.examplePromptRows(indent+"> Use ticket-context for <ticket>.", width)
-			if !ok {
-				t.Fatal("example prompt was not recognized")
-			}
+			rows := m.exampleQuoteRows("Use ticket-context for <ticket>.", len(indent), width)
 			var content strings.Builder
 			for _, row := range rows {
 				plain := ansi.Strip(row)
@@ -77,7 +71,7 @@ func TestWorkflowExamplesUseLabelledQuotes(t *testing.T) {
 			if i+1 == len(lines) || !strings.HasPrefix(strings.TrimSpace(lines[i+1]), "> Use ") {
 				t.Fatalf("prompt label has no quoted prompt: %q", line)
 			}
-			rows := m.workflowRender([]string{line}, 80)
+			rows := m.workflowRender([]contentBlock{paragraph(line)}, 80)
 			if len(rows) != 1 || rows[0] != m.style(line, "muted") {
 				t.Fatalf("prompt label must match supporting body text: %q", rows)
 			}
@@ -86,7 +80,7 @@ func TestWorkflowExamplesUseLabelledQuotes(t *testing.T) {
 			t.Fatalf("workflow %q has no labelled prompts", workflows[index].name)
 		}
 		for _, width := range []int{12, 24, 80} {
-			rows := m.workflowRender(lines, width)
+			rows := m.workflowRender(m.workflowGuideBlocks(), width)
 			for _, row := range rows {
 				if ansi.StringWidth(row) > width {
 					t.Fatalf("workflow example exceeds width %d: %q", width, row)

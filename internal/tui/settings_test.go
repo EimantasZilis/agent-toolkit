@@ -168,13 +168,18 @@ func TestCreationConfirmationAndCancellation(t *testing.T) {
 
 func TestBlankGlobalModeIsDirtyAndDiscardable(t *testing.T) {
 	m, _ := readyModel(t, false)
-	m.page, m.globalOutput, m.outputPath = 2, true, ""
+	m.resetNavigation(homePage)
+	next, _ := m.openArea(2)
+	m = next.(model)
+	m, _ = press(m, "down")
+	m, _ = press(m, "enter")
+	m.globalOutput, m.outputPath = true, ""
 	if !m.dirty() {
 		t.Fatal("blank global mode lost its draft state")
 	}
 	m, _ = press(m, "backspace")
 	m, _ = press(m, "backspace")
-	if !m.unsaved {
+	if m.overlay != unsavedOverlayKind {
 		t.Fatal("leaving a blank global mode skipped Save/Discard")
 	}
 	m, _ = press(m, "d")
@@ -345,7 +350,7 @@ func TestViewportResizeLongListsAndDialogs(t *testing.T) {
 		}
 	}
 	m.width, m.height = 30, 8
-	m.dialogs = m.confirmations()
+	m.setReviewDialogs(m.confirmations())
 	m.preview.Desired = clone(m.saved)
 	m.preview.Operations = []operation{{Provider: "codex", Name: "fixture", Action: "update", Path: strings.Repeat("/long-destination", 30)}}
 	m.preview.Changes = []install.ContentChange{{Provider: "codex", Name: "fixture", Lines: []string{strings.Repeat("+ changed content\n", 40)}}}

@@ -10,7 +10,7 @@ func TestErrorDetailsCanScrollWithoutChangingDraft(t *testing.T) {
 	m.draft.Concise = true
 	m.err = strings.Repeat("long error with path /tmp/example\n", 80) + "last diagnostic"
 	m, cmd := press(m, "e")
-	if cmd != nil || !m.errorReview || !strings.Contains(m.View().Content, "Operation error") {
+	if cmd != nil || m.overlay != errorOverlay || !strings.Contains(m.View().Content, "Operation error") {
 		t.Fatal("missing full error view")
 	}
 	m, _ = press(m, "pgdown")
@@ -18,7 +18,7 @@ func TestErrorDetailsCanScrollWithoutChangingDraft(t *testing.T) {
 		t.Fatal("error cannot scroll")
 	}
 	m, cmd = press(m, "esc")
-	if cmd != nil || m.errorReview || !m.draft.Concise || len(b.calls) != 0 {
+	if cmd != nil || m.overlay == errorOverlay || !m.draft.Concise || len(b.calls) != 0 {
 		t.Fatal("error view changed draft or installation")
 	}
 }

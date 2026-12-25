@@ -33,19 +33,20 @@ func TestQuitShownAcrossViews(t *testing.T) {
 				case "workflows", "guide":
 					m.page, m.workflowOpen = workflowsPage, state == "guide"
 				case "help":
-					m.help = true
+					m.setOverlayFlag(helpOverlay, true)
 				case "error":
-					m.errorReview = true
+					m.setOverlayFlag(errorOverlay, true)
 				case "conflict":
-					m.conflictReview = true
+					m.setOverlayFlag(conflictOverlay, true)
 				case "dialog":
-					m.dialogs = []dialog{{text: "Apply changes?"}}
+					m.setReviewDialogs([]dialog{{text: "Apply changes?"}})
 				case "unsaved", "refresh":
-					m.unsaved, m.refreshPending = true, state == "refresh"
+					m.refreshPending = state == "refresh"
+					m.setOverlayFlag(unsavedOverlayKind, true)
 				case "loading":
 					m.loaded = false
 				case "busy":
-					m.busy = true
+					m.setWorking(true)
 				}
 				if view := ansi.Strip(m.View().Content); !strings.Contains(view, "q Quit") {
 					t.Fatalf("quit missing:\n%s", view)
@@ -58,9 +59,9 @@ func TestQuitShownAcrossViews(t *testing.T) {
 func TestQuitFromHelpAndReview(t *testing.T) {
 	for _, review := range []bool{false, true} {
 		m, _ := readyModel(t, false)
-		m.help = !review
+		m.setOverlayFlag(helpOverlay, !review)
 		if review {
-			m.dialogs = []dialog{{text: "Apply changes?"}}
+			m.setReviewDialogs([]dialog{{text: "Apply changes?"}})
 		}
 		m, cmd := press(m, "q")
 		if cmd == nil {
@@ -74,9 +75,9 @@ func TestQuitFromHelpAndReview(t *testing.T) {
 
 func TestQuitWaitsForActiveOperation(t *testing.T) {
 	m, _ := readyModel(t, false)
-	m.busy = true
+	m.setWorking(true)
 	m, cmd := press(m, "q")
-	if cmd != nil || !m.busy || !m.quitAfter {
+	if cmd != nil || !m.working() || !m.quitAfter {
 		t.Fatal("quit did not wait for active operation")
 	}
 	_, cmd = m.Update(resultMsg{})
@@ -92,7 +93,8 @@ func TestWorkflowOmitsPreviewScrollHint(t *testing.T) {
 	for _, configured := range []bool{false, true} {
 		for _, help := range []bool{false, true} {
 			m, _ := readyModel(t, false)
-			m.page, m.workflowOpen, m.help = workflowsPage, true, help
+			m.page, m.workflowOpen = workflowsPage, true
+			m.setOverlayFlag(helpOverlay, help)
 			m.width, m.height = 120, 80
 			if !configured {
 				m.saved.Providers = nil
@@ -121,14 +123,14 @@ func TestBackShortcuts(t *testing.T) {
 			{"management menu", managementPage, settingsMenuPage, false, true, false},
 			{"setup menu", -1, homePage, false, false, false},
 			{"wizard page", 3, 1, true, false, false},
-			{"wizard start", 0, managementPage, true, false, false},
+			{"wizard start", agentsSetupPage, homePage, true, false, false},
 		} {
 			t.Run(key+"/"+tc.name, func(t *testing.T) {
 				m, b := readyModel(t, tc.wizard)
 				m.page, m.status.Installed = route(tc.page), tc.installed
 				m, cmd := press(m, key)
-				if m.page != route(tc.want) || (cmd != nil) != tc.quit || m.unsaved || len(b.calls) != 0 {
-					t.Fatalf("page=%d quit=%t unsaved=%t calls=%v", m.page, cmd != nil, m.unsaved, b.calls)
+				if m.page != route(tc.want) || (cmd != nil) != tc.quit || m.overlay == unsavedOverlayKind || len(b.calls) != 0 {
+					t.Fatalf("page=%d quit=%t unsaved=%t calls=%v", m.page, cmd != nil, m.overlay == unsavedOverlayKind, b.calls)
 				}
 			})
 		}
@@ -142,23 +144,25 @@ func TestEscapeCancelsWithoutLosingDraft(t *testing.T) {
 			m.draft.Concise = true
 			switch state {
 			case "unsaved":
-				m.unsaved, m.depart = true, true
+				m.depart = true
+				m.setOverlayFlag(unsavedOverlayKind, true)
 			case "conflict":
-				m.conflictReview, m.err = true, "blocked"
+				m.err = "blocked"
+				m.setOverlayFlag(conflictOverlay, true)
 			case "path":
 				m.editingPath = true
 				m.originalPath, m.outputPath, m.draft.Output = "/original", "/edited", "/edited"
 			case "busy":
-				m.busy = true
+				m.setWorking(true)
 			}
 			m, cmd := press(m, "esc")
-			if cmd != nil || !m.draft.Concise || m.unsaved || m.depart || m.conflictReview || m.editingPath || len(b.calls) != 0 {
+			if cmd != nil || !m.draft.Concise || m.overlay == unsavedOverlayKind || m.depart || m.overlay == conflictOverlay || m.editingPath || len(b.calls) != 0 {
 				t.Fatal("escape did not cancel safely while preserving the draft")
 			}
 			if state == "path" && (m.outputPath != "/original" || m.draft.Output != "/original") {
 				t.Fatal("escape did not restore the original path")
 			}
-			if state == "busy" && !m.busy {
+			if state == "busy" && !m.working() {
 				t.Fatal("escape interrupted an active operation")
 			}
 		})

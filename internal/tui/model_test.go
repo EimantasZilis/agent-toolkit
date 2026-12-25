@@ -46,6 +46,7 @@ func readyModel(t *testing.T, wizard bool) (model, *fakeBackend) {
 	b := &fakeBackend{}
 	m := newModel(b, t.TempDir())
 	m.loaded, m.wizard, m.page = true, wizard, 0
+	m.operation = idleOperation
 	m.saved = settings{Providers: []string{"codex"}}
 	m.draft = clone(m.saved)
 	return m, b
@@ -67,12 +68,12 @@ func TestWizardStagesAndAppliesOnce(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		var cmd tea.Cmd
 		m, cmd = press(m, "tab")
-		if cmd != nil || m.unsaved {
+		if cmd != nil || m.overlay == unsavedOverlayKind {
 			t.Fatal("wizard navigation performed I/O or prompted")
 		}
 	}
 	m, cmd := press(m, "s")
-	if !m.busy || cmd == nil {
+	if !m.working() || cmd == nil {
 		t.Fatal("save did not start async preview")
 	}
 	if _, duplicate := press(m, "s"); duplicate != nil {
@@ -83,7 +84,7 @@ func TestWizardStagesAndAppliesOnce(t *testing.T) {
 		t.Fatal("missing final review")
 	}
 	m, cmd = press(m, "y")
-	if !m.busy {
+	if !m.working() {
 		t.Fatal("apply is not asynchronous")
 	}
 	if _, quit := press(m, "ctrl+c"); quit != nil {
@@ -131,6 +132,8 @@ func TestDirtyDeparture(t *testing.T) {
 	for _, key := range []string{"backspace", "esc", "q", "ctrl+c"} {
 		t.Run(key, func(t *testing.T) {
 			m, _ := readyModel(t, false)
+			m.resetNavigation(managementPage)
+			m.openPage(agentsSetupPage, "Set up")
 			m.draft.Concise = true
 			m, cmd := press(m, key)
 			// Ignore frame characters and wrapping when checking visible wording.
@@ -143,11 +146,11 @@ func TestDirtyDeparture(t *testing.T) {
 			visible := strings.ReplaceAll(dialog.String(), "│", "")
 			visible = strings.Join(strings.Fields(visible), "")
 			prompt := strings.Join(strings.Fields(unsavedPrompt), "")
-			if !m.unsaved || cmd != nil || !strings.Contains(visible, prompt) {
+			if m.overlay != unsavedOverlayKind || cmd != nil || !strings.Contains(visible, prompt) {
 				t.Fatal("missing exact unsaved prompt")
 			}
 			canceled, cmd := press(m, "esc")
-			if canceled.unsaved || !canceled.dirty() || cmd != nil {
+			if canceled.overlay == unsavedOverlayKind || !canceled.dirty() || cmd != nil {
 				t.Fatal("cancel lost draft")
 			}
 			m, cmd = press(m, "d")
@@ -193,7 +196,7 @@ func TestQuitWithoutGenuineChanges(t *testing.T) {
 				m, _ = press(m, "right")
 			}
 			m, cmd := press(m, "q")
-			if m.unsaved || m.dirty() || cmd == nil || len(b.calls) != 0 {
+			if m.overlay == unsavedOverlayKind || m.dirty() || cmd == nil || len(b.calls) != 0 {
 				t.Fatal("unchanged settings prompted or performed I/O instead of quitting")
 			}
 			if _, ok := cmd().(tea.QuitMsg); !ok {
@@ -210,13 +213,13 @@ func TestFreshSetupPromptsOnlyAfterEditing(t *testing.T) {
 	m.beginInstallation()
 	m, _ = press(m, "enter")
 	m, cmd := press(m, "q")
-	if !m.unsaved || cmd != nil {
+	if m.overlay != unsavedOverlayKind || cmd != nil {
 		t.Fatal("fresh setup edit did not prompt")
 	}
 	m, _ = press(m, "esc")
 	m, _ = press(m, "enter")
 	m, cmd = press(m, "q")
-	if m.unsaved || cmd == nil {
+	if m.overlay == unsavedOverlayKind || cmd == nil {
 		t.Fatal("restoring fresh defaults still prompted")
 	}
 }
@@ -228,7 +231,7 @@ func TestSaveBeforeDepartureAndRetry(t *testing.T) {
 	m, cmd := press(m, "s")
 	b.fail = "preview"
 	m, _ = complete(m, cmd)
-	if !m.dirty() || !strings.Contains(m.err, "stale_revision") || m.busy {
+	if !m.dirty() || !strings.Contains(m.err, "stale_revision") || m.working() {
 		t.Fatal("preview failure lost draft")
 	}
 	b.fail = ""
@@ -272,7 +275,7 @@ func TestWizardQuitSaveReturnsToReview(t *testing.T) {
 	m.draft.Concise = true
 	m, _ = press(m, "q")
 	m, cmd := press(m, "s")
-	if cmd != nil || m.page != 3 || m.unsaved || !m.dirty() || len(b.calls) != 0 {
+	if cmd != nil || m.page != 3 || m.overlay == unsavedOverlayKind || !m.dirty() || len(b.calls) != 0 {
 		t.Fatal("quitting wizard saved before final review")
 	}
 }

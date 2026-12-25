@@ -11,7 +11,7 @@ import (
 
 func TestSignalWaitsForApplyResult(t *testing.T) {
 	m, _ := readyModel(t, false)
-	m.busy = true
+	m.setWorking(true)
 	next, cmd := m.Update(shutdownMsg{})
 	m = next.(model)
 	if cmd != nil || !m.quitAfter {

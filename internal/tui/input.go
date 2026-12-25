@@ -10,14 +10,12 @@ import (
 
 // inputActive identifies free-text entry, never confirmation choices.
 func (m model) inputActive() bool {
-	return !m.busy && !m.help && !m.unsaved &&
-		!m.conflictReview && !m.errorReview && len(m.dialogs) == 0 &&
-		(m.editingSearch || m.editingPath)
+	return !m.working() && m.overlay == noOverlay && (m.editingSearch || m.editingPath)
 }
 
 // filterProviders includes only agents visible in this Skills view.
 func (m model) filterProviders() []string {
-	if m.page != skillsPage || m.busy || m.help || m.unsaved || m.conflictReview || m.errorReview || len(m.dialogs) > 0 {
+	if m.page != skillsPage || m.working() || m.overlay != noOverlay {
 		return nil
 	}
 	var ids []string
@@ -90,52 +88,46 @@ func (m model) inputRow(width int) string {
 	return m.style(label, "value") + m.style(field, "selected")
 }
 
-func (m model) compactInputView(width, height int) string {
-	fields := m.filterRows(width)
-	ids := m.filterProviders()
-	preferred := m.focusedSearchProvider()
-	if m.editingSearch {
-		preferred = m.searchProvider
-	}
-	if index := slices.Index(ids, preferred); index > 0 {
-		fields[0], fields[index] = fields[index], fields[0]
-	}
-	capacity := min(len(fields), max(1, height-3))
-	fields = fields[:capacity]
-	if len(ids) > capacity {
-		suffix := " · +1 filter"
-		fields[0] = ansi.Truncate(fields[0], max(0, width-ansi.StringWidth(suffix)), "…") + ansi.Truncate(suffix, width, "")
-	}
+func (m model) compactView(g screenLayout) string {
 	rows := []string{}
-	if height >= 3 {
-		rows = append(rows, m.navigationHeader(width))
+	if g.header {
+		rows = append(rows, m.navigationHeader(g.bodyWidth))
 	}
-	bodyHeight := max(0, height-len(rows)-len(fields)-1)
-	body := m.bodyRows(width)
-	start := min(m.viewOffset(), max(0, len(body)-bodyHeight))
-	for i := 0; i < bodyHeight; i++ {
-		row := ""
-		if start+i < len(body) {
-			row = body[start+i]
+	rendered := m.bodyContent(g.bodyWidth)
+	start := m.contentOffset(rendered, g.bodyHeight)
+	if m.workflowVisible() || m.skillsPreviewVisible() || m.reviewVisible() {
+		start = 0
+	}
+	rows = append(rows, workflowWindow(rendered.rows, start, g.bodyHeight)...)
+	if g.fields > 0 {
+		fields := m.filterRows(g.bodyWidth)
+		ids := m.filterProviders()
+		preferred := m.focusedSearchProvider()
+		if m.editingSearch {
+			preferred = m.searchProvider
 		}
-		rows = append(rows, row)
+		if index := slices.Index(ids, preferred); index > 0 {
+			fields[0], fields[index] = fields[index], fields[0]
+		}
+		rows = append(rows, fields[:min(g.fields, len(fields))]...)
 	}
-	rows = append(rows, fields...)
-	if len(rows) < height {
-		rows = append(rows, m.style(padLine(m.inputShortcuts(width), width), "muted"))
+	if g.status {
+		rows = append(rows, m.style("[y/N]", "accent"))
+	}
+	if g.help {
+		shortcuts := m.shortcuts()
+		if m.overlay == reviewOverlay && len(m.reviewItems()) > 0 && !g.status {
+			shortcuts = "[y/N]"
+			if g.bodyWidth >= 15 {
+				shortcuts = quitShortcuts(shortcuts+" · "+m.pageShortcuts(), g.bodyWidth)
+			}
+		}
+		rows = append(rows, m.style(shortcuts, "muted"))
+	}
+	for i := range rows {
+		rows[i] = padLine(rows[i], g.bodyWidth)
 	}
 	return strings.Join(rows, "\n")
 }
 
-func (m model) inputShortcuts(width int) string {
-	if !m.inputActive() {
-		return m.shortcuts()
-	}
-	if width < 30 {
-		return footerShortcuts("↵ OK", "Esc → q Quit", width)
-	}
-	if width < 65 {
-		return footerShortcuts("↵ accept · Esc restore · ^U clear", "Esc → q Quit", width)
-	}
-	return footerShortcuts(m.pageShortcuts(), "Esc → q Quit", width)
-}
+func (m model) inputShortcuts(width int) string { return m.actionFooter(width, true) }

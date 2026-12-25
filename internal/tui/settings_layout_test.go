@@ -60,8 +60,8 @@ func TestSettingsGroupingAndFocus(t *testing.T) {
 						}
 					}
 				}
-				heading := ansi.Strip(m.contentLine("Global settings", 76, false))
-				provider := ansi.Strip(m.contentLine("  Codex", 76, false))
+				heading := ansi.Strip(m.renderContent([]contentBlock{heading("Global settings")}, 76, "").rows[0])
+				provider := ansi.Strip(m.renderContent([]contentBlock{{kind: valueBlock, text: "Codex", indent: 2}}, 76, "").rows[0])
 				if !strings.Contains(heading, "─") || strings.Contains(provider, "─") || provider != "  Codex" {
 					t.Fatalf("incorrect hierarchy: %q / %q", heading, provider)
 				}

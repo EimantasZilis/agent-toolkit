@@ -86,7 +86,7 @@ func TestNoChangeReviewCannotApply(t *testing.T) {
 	m, b := readyModel(t, false)
 	m.preview.Desired = clone(m.saved)
 	m.preview.Operations = []operation{{Provider: "codex", Action: "keep", Name: "unchanged"}}
-	m.dialogs = m.confirmations()
+	m.setReviewDialogs(m.confirmations())
 	if text := ansi.Strip(m.View().Content); !strings.Contains(text, "No changes to apply") || strings.Contains(text, "[y/N]") || strings.Contains(text, "y Apply") {
 		t.Fatal(text)
 	}
@@ -134,7 +134,7 @@ func TestSingleApplyConfirmsRemovalsAndDirectoryCreation(t *testing.T) {
 		t.Fatal("multiple confirmations")
 	}
 	m, cmd := press(m, "y")
-	if cmd == nil || !m.busy || len(m.dialogs) != 0 {
+	if cmd == nil || !m.working() || len(m.dialogs) != 0 {
 		t.Fatal("single apply did not start")
 	}
 	if _, duplicate := press(m, "y"); duplicate != nil {
@@ -156,7 +156,7 @@ func TestReviewLayoutFitsAndKeepsColumnsStable(t *testing.T) {
 		m.width, m.height = size[0], size[1]
 		m.preview.Desired = clone(m.saved)
 		m.preview.Operations = []operation{{Provider: "codex", Name: "short", Action: "install"}, {Provider: "claude", Name: strings.Repeat("long-name-", 8), Action: "update", Path: strings.Repeat("/long-path", 20)}}
-		m.dialogs = m.confirmations()
+		m.setReviewDialogs(m.confirmations())
 		width, _ := m.viewportSize()
 		before := m.bodyRows(width)
 		m, _ = press(m, "down")
@@ -192,7 +192,7 @@ func TestReviewTableAndConciseDetails(t *testing.T) {
 		{Provider: "codex", Name: "fixture", Kind: "added", Path: "/skills/fixture/SKILL.md", After: &install.ContentState{Type: "file", Mode: 0644}, Lines: []string{"+ skill source text"}},
 		{Provider: "codex", Name: "fixture", Kind: "mode", Path: "/skills/fixture/run.sh"},
 	}
-	m.dialogs = m.confirmations()
+	m.setReviewDialogs(m.confirmations())
 	view := ansi.Strip(m.View().Content)
 	for _, want := range []string{"Change", "Item", "Agent", "Destination", "Install", "fixture", "Codex", "/skills/fixture"} {
 		if !strings.Contains(view, want) {
@@ -236,7 +236,7 @@ func TestReviewUsesOneHeadingAndCombinedFooter(t *testing.T) {
 			{Provider: "claude", Name: "removed", Action: "remove"},
 			{Provider: "codex", Name: "updated", Action: "update"},
 		}
-		m.dialogs = m.confirmations()
+		m.setReviewDialogs(m.confirmations())
 		for i := 0; i < len(m.preview.Operations); i++ {
 			m.reviewIndex = i
 			width, _ := m.viewportSize()
@@ -279,7 +279,7 @@ func TestReviewWithDestinationsUsesFullWidthTable(t *testing.T) {
 		m.preview.Desired = clone(m.saved)
 		m.preview.Operations = []operation{{Provider: "codex", Name: strings.Repeat("long-name-", 4), Action: "install", Path: "/skills/fixture"}}
 		m.preview.Changes = []install.ContentChange{{Provider: "codex", Name: m.preview.Operations[0].Name, Kind: "added"}}
-		m.dialogs = m.confirmations()
+		m.setReviewDialogs(m.confirmations())
 		width, _ := m.viewportSize()
 		body := ansi.Strip(strings.Join(m.reviewRows(width), "\n"))
 		if strings.Contains(body, " │ ") || strings.Contains(body, "Files:") {
@@ -294,13 +294,13 @@ func TestReviewAdvertisesApplyOnlyOnce(t *testing.T) {
 		m.width, m.height = size[0], size[1]
 		m.preview.Desired = clone(m.saved)
 		m.preview.Operations = []operation{{Provider: "codex", Name: "fixture", Action: "install"}}
-		m.dialogs = m.confirmations()
+		m.setReviewDialogs(m.confirmations())
 		view := ansi.Strip(m.View().Content)
 		if strings.Count(view, "[y/N]") != 1 || strings.Contains(view, "y Apply") {
 			t.Fatalf("duplicate or missing apply prompt at %v: %s", size, view)
 		}
 		m, cmd := press(m, "y")
-		if cmd == nil || !m.busy || len(b.calls) != 0 {
+		if cmd == nil || !m.working() || len(b.calls) != 0 {
 			t.Fatal("apply key did not start asynchronous apply")
 		}
 	}

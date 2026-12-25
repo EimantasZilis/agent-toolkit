@@ -64,7 +64,7 @@ func TestPersistentFiltersFitTerminal(t *testing.T) {
 				t.Fatalf("%v: width overflow: %q", size, row)
 			}
 		}
-		m.help = true
+		m.setOverlayFlag(helpOverlay, true)
 		if m.fieldVisible() {
 			t.Fatal("filters visible in help")
 		}

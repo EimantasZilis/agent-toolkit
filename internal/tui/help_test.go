@@ -33,7 +33,7 @@ func TestHelpOnlyShowsCurrentPageActions(t *testing.T) {
 					t.Fatalf("unavailable command %q:\n%s", absent, view)
 				}
 			}
-			m.help = false
+			m.setOverlayFlag(helpOverlay, false)
 			if tc.page == agentPage && strings.Contains(m.pageShortcuts(), "v ") {
 				t.Fatal("footer advertises inactive details shortcut")
 			}
@@ -96,7 +96,7 @@ func TestSkillHelpTracksFocusAndFilters(t *testing.T) {
 	m, _ := readyModel(t, false)
 	m.page, m.catalog = skillsPage, selectionCatalog()
 	m.loadProvider()
-	m.help = true
+	m.setOverlayFlag(helpOverlay, true)
 	view := ansi.Strip(strings.Join(m.bodyRows(120), "\n"))
 	for _, text := range []string{"Enter: expand or collapse", "Space: select or deselect matching", "a: select or deselect"} {
 		if !strings.Contains(view, text) {
@@ -108,7 +108,7 @@ func TestSkillHelpTracksFocusAndFilters(t *testing.T) {
 			t.Fatalf("inactive command %q:\n%s", text, view)
 		}
 	}
-	m.help = false
+	m.setOverlayFlag(helpOverlay, false)
 	m, _ = press(m, "enter")
 	m, _ = press(m, "down")
 	m, _ = press(m, "?")

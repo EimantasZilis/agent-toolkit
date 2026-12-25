@@ -10,8 +10,8 @@ import (
 
 func TestMenuTableColumnsAndFocus(t *testing.T) {
 	m, _ := readyModel(t, false)
-	lines := []string{"Menu", "", "> Short\tFirst description.", "  Longer action\tSecond description."}
-	rows := m.menuTableRows(lines, 80, "Action")
+	blocks := []contentBlock{heading("Menu"), paragraph(""), menuItem("short", "Short", "First description.", true), menuItem("long", "Longer action", "Second description.", false)}
+	rows := m.renderContent(blocks, 80, "Action").rows
 	plain := strings.Split(ansi.Strip(strings.Join(rows, "\n")), "\n")
 	first := strings.Index(plain[4], "First description.")
 	second := strings.Index(plain[5], "Second description.")
@@ -23,8 +23,8 @@ func TestMenuTableColumnsAndFocus(t *testing.T) {
 		!strings.HasPrefix(rows[5], m.style("  Longer action   ", "value")) {
 		t.Fatalf("table lost label/description roles: %q", rows)
 	}
-	lines[2], lines[3] = "  Short\tFirst description.", "> Longer action\tSecond description."
-	moved := m.menuTableRows(lines, 80, "Action")
+	blocks[2].entry.selected, blocks[3].entry.selected = false, true
+	moved := m.renderContent(blocks, 80, "Action").rows
 	if len(moved) != len(rows) || strings.Index(ansi.Strip(moved[4]), "First") != first ||
 		strings.Index(ansi.Strip(moved[5]), "Second") != second {
 		t.Fatal("moving focus changed the table layout")
@@ -35,7 +35,7 @@ func TestMenuTableWrappingAndEscaping(t *testing.T) {
 	m, _ := readyModel(t, false)
 	for _, width := range []int{1, 4, 20, 53, 54, 80, 120} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
-			rows := m.menuTableRows([]string{"> Long 界界 label that wraps across lines\tA description with averylongunbrokenwordthatmustwrap and terminal \x1b[31m bytes."}, width, "Action")
+			rows := m.renderContent([]contentBlock{menuItem("long", "Long 界界 label that wraps across lines", "A description with averylongunbrokenwordthatmustwrap and terminal \x1b[31m bytes.", true)}, width, "Action").rows
 			for _, row := range rows {
 				if ansi.StringWidth(row) > width {
 					t.Fatalf("row exceeds width %d: %q", width, row)
@@ -111,7 +111,7 @@ func TestMenuTableSelectionRemainsVisible(t *testing.T) {
 func TestMenuTableKeepsTabsInProseVisible(t *testing.T) {
 	m, _ := readyModel(t, false)
 	for _, line := range []string{"/checkout/with\ta tab", "\tstatus", "    indented\tdescription"} {
-		rows := m.menuTableRows([]string{line}, 100, "Action")
+		rows := m.renderContent([]contentBlock{paragraph(line)}, 100, "Action").rows
 		if len(rows) != 1 || !strings.Contains(ansi.Strip(rows[0]), `\t`) {
 			t.Fatalf("prose tab was mistaken for a table column: %q", rows)
 		}

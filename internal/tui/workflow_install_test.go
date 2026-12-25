@@ -88,13 +88,14 @@ func TestWorkflowInstalledRowsKeepCheckboxAndCategoryPresentation(t *testing.T) 
 	}
 	m.cursor = 0
 	skillFound, categoryFound := false, false
-	for _, line := range m.selectionLines() {
+	for _, block := range m.selectionBlocks() {
+		line := block.text
 		if strings.Contains(line, "ticket-to-plan") {
 			skillFound = true
 			if !strings.Contains(line, "[x]") {
 				t.Fatal("installed skill lost its checked presentation")
 			}
-			if _, description := m.descriptionRows(line, 100); description {
+			if block.kind != skillBlock {
 				t.Fatal("installed skill rendered as a muted description")
 			}
 		}
@@ -103,7 +104,7 @@ func TestWorkflowInstalledRowsKeepCheckboxAndCategoryPresentation(t *testing.T) 
 			if !strings.Contains(line, "[x]") {
 				t.Fatal("installed category lost its checked presentation")
 			}
-			if _, description := m.descriptionRows(line, 100); description {
+			if block.kind != skillBlock {
 				t.Fatal("category rendered as a muted description")
 			}
 		}

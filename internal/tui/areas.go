@@ -20,8 +20,7 @@ const (
 )
 
 type editSession struct {
-	kind   sessionKind
-	origin route
+	kind sessionKind
 }
 
 type areaAction uint8
@@ -43,15 +42,17 @@ func (m model) homeActions() []areaAction {
 
 func (m *model) openSkills(origin route) {
 	m.resetDraft()
-	m.session = editSession{skillsSession, origin}
+	m.session = editSession{kind: skillsSession}
 	m.wizard, m.workflowSetup = false, false
 	m.skillScope = nil
-	m.setupOrigin = origin
-	m.setupBreadcrumb = "Home"
-	if origin == agentPage {
-		m.setupBreadcrumb = "Home › Settings › Agents › " + providerName(m.managedAgent)
+	if m.page != origin {
+		m.resetNavigation(origin)
 	}
-	m.page, m.cursor = skillsPage, 0
+	action := ""
+	if origin == agentPage {
+		action = agentActionLabels[manageSkillsAction]
+	}
+	m.openPage(skillsPage, action)
 	m.catalogOnly = len(m.saved.Providers) == 0
 	if m.catalogOnly {
 		// A temporary presentation provider supplies catalog rows, never an apply request.
@@ -115,26 +116,24 @@ func (m model) agentKey(key string) (tea.Model, tea.Cmd) {
 		}
 		if m.page == managementPage && m.cursor < len(providerIDs) {
 			m.managedAgent = providerIDs[m.cursor]
-			m.page = agentPage
-			m.cursor = 0
+			m.openPage(agentPage, "")
 			return m, nil
 		}
 		switch actions[m.cursor] {
 		case instructionsAction:
 			m.resetDraft()
 			m.focusProvider(m.managedAgent)
-			m.session = editSession{instructionsSession, agentPage}
+			m.session = editSession{kind: instructionsSession}
 			m.settingsGroup = "guidance"
 			m.wizard = false
-			m.page, m.cursor = settingsPage, 0
+			m.openPage(settingsPage, "")
 		case manageSkillsAction:
 			m.openSkills(agentPage)
 			m.focusProvider(m.managedAgent)
 		case addAgentAction:
 			m.resetDraft()
-			m.session = editSession{addAgentSession, agentPage}
-			m.setupOrigin = agentPage
-			m.setupBreadcrumb = "Home › Settings › Agents › " + providerName(m.managedAgent) + " › Add agent"
+			m.session = editSession{kind: addAgentSession}
+			m.openPage(skillsPage, agentActionLabels[addAgentAction])
 			m.draft.Providers = append(m.draft.Providers, m.managedAgent)
 			if m.draft.ByProvider == nil {
 				m.draft.ByProvider = map[string]install.ProviderSettings{}
@@ -147,7 +146,7 @@ func (m model) agentKey(key string) (tea.Model, tea.Cmd) {
 			m.loadProvider()
 			m.skillScope = nil
 			m.wizard = true
-			m.page, m.cursor = skillsPage, 0
+			m.replacePage(skillsPage, 0)
 		case removeAgentAction:
 			m.resetDraft()
 			if len(m.saved.Providers) == 1 {
@@ -165,14 +164,15 @@ func (m model) agentKey(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) agentLines() []string {
+func (m model) agentBlocks() []contentBlock {
 	title := "Agents"
 	if m.page == agentPage {
 		title = providerName(m.managedAgent)
 	}
-	lines := []string{title, ""}
-	for i, label := range m.managementActions() {
-		description := installationDescription(label)
+	blocks := []contentBlock{heading(title), paragraph("")}
+	for i, action := range m.agentActions() {
+		label := agentActionLabels[action]
+		description := installationDescription(action)
 		if m.page == managementPage && i < 2 {
 			id := providerIDs[i]
 			description = "Not configured"
@@ -180,7 +180,9 @@ func (m model) agentLines() []string {
 				description = fmt.Sprintf("Configured · %d installed skills", len(m.status.Observed[id]))
 			}
 		}
-		lines = append(lines, row(i == m.cursor, label)+"\t"+description)
+		blocks = append(blocks, menuItem(fmt.Sprint(action), label, description, i == m.cursor))
 	}
-	return lines
+	return blocks
 }
+
+func (m model) agentLines() []string { return contentLines(m.agentBlocks()) }

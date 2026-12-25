@@ -159,7 +159,7 @@ func TestWorkflowContentAndLayouts(t *testing.T) {
 				if m.width >= 40 {
 					width, _ := m.viewportSize()
 					previewWidth, _ := m.workflowPreviewSize(width, m.workflowGuideHeight(width, m.height))
-					rows := m.workflowRender(m.workflowGuideLines(), previewWidth)
+					rows := m.workflowRender(m.workflowGuideBlocks(), previewWidth)
 					last := ""
 					for i := len(rows) - 1; i >= 0; i-- {
 						last = strings.TrimSpace(ansi.Strip(rows[i]))
@@ -190,9 +190,48 @@ func TestWorkflowContentAndLayouts(t *testing.T) {
 	}
 }
 
+func TestWorkflowPagingShowsEveryPreviewRow(t *testing.T) {
+	for _, size := range [][2]int{{20, 8}, {40, 14}, {80, 24}, {120, 14}} {
+		for _, keys := range [][2]string{{"pgdown", "pgup"}, {"ctrl+d", "ctrl+u"}} {
+			t.Run(fmt.Sprintf("%dx%d/%s", size[0], size[1], keys[0]), func(t *testing.T) {
+				m, _ := workflowModel(t)
+				m.width, m.height, m.workflowOpen = size[0], size[1], true
+				width, height := m.viewportSize()
+				width, height = m.workflowPreviewSize(width, m.workflowGuideHeight(width, height))
+				rows := m.workflowRender(m.workflowGuideBlocks(), width)
+				limit := max(0, len(rows)-height)
+				if height <= 0 || limit == 0 {
+					t.Fatal("fixture must have an overflowing preview")
+				}
+				for direction, key := range keys {
+					seen := make([]bool, len(rows))
+					for range len(rows) + 1 {
+						for i := m.workflowScroll; i < min(len(rows), m.workflowScroll+height); i++ {
+							seen[i] = true
+						}
+						if direction == 0 && m.workflowScroll == limit || direction == 1 && m.workflowScroll == 0 {
+							break
+						}
+						before := m.workflowScroll
+						m, _ = press(m, key)
+						if m.workflowScroll == before {
+							t.Fatal("paging stopped before reaching the preview boundary")
+						}
+					}
+					for i, visible := range seen {
+						if !visible {
+							t.Fatalf("%s skipped preview row %d: %q", key, i, rows[i])
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestWorkflowDescriptionStyle(t *testing.T) {
 	m, _ := workflowModel(t)
-	rows := m.menuTableRows(m.workflowNavigationLines(), 160, "Workflow")
+	rows := m.renderContent(m.workflowNavigationBlocks(), 160, "Workflow").rows
 	for _, w := range workflows {
 		if !strings.Contains(strings.Join(rows, "\n"), m.style(w.purpose, "muted")) {
 			t.Fatalf("description for %q must use muted styling", w.name)
@@ -202,26 +241,23 @@ func TestWorkflowDescriptionStyle(t *testing.T) {
 	for index := range workflows {
 		m.workflowIndex = index
 		for _, width := range []int{24, 80} {
-			for _, row := range m.workflowRender([]string{workflows[index].purpose}, width) {
+			for _, row := range m.workflowRender([]contentBlock{paragraph(workflows[index].purpose)}, width) {
 				if row != m.style(ansi.Strip(row), "muted") {
 					t.Fatalf("wrapped workflow description must be muted: %q", row)
 				}
 			}
 		}
-		for _, line := range m.workflowGuideLines() {
-			text := strings.TrimSpace(line)
-			for _, label := range []string{"Description:", "When:", "Requires:", "Returns:", "Next:"} {
-				if !strings.HasPrefix(text, label) {
-					continue
-				}
-				for _, width := range []int{24, 80} {
-					for _, row := range m.workflowRender([]string{line}, width) {
-						if strings.HasPrefix(ansi.Strip(row), " ") {
-							t.Fatalf("guidance must be flush left: %q", row)
-						}
-						if row != m.style(ansi.Strip(row), "muted") {
-							t.Fatalf("supporting guidance must be muted: %q", row)
-						}
+		for _, block := range m.workflowGuideBlocks() {
+			if block.kind != labelledBlock {
+				continue
+			}
+			for _, width := range []int{24, 80} {
+				for _, row := range m.workflowRender([]contentBlock{block}, width) {
+					if strings.HasPrefix(ansi.Strip(row), " ") {
+						t.Fatalf("guidance must be flush left: %q", row)
+					}
+					if row != m.style(ansi.Strip(row), "muted") {
+						t.Fatalf("supporting guidance must be muted: %q", row)
 					}
 				}
 			}

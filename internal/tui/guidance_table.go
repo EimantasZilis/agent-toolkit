@@ -6,33 +6,39 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// guidanceTableRows keeps descriptions aligned when they wrap, with a stacked
-// layout when the terminal cannot fit both columns.
-func (m model) guidanceTableRows(line string, width int) ([]string, bool) {
-	label, description, ok := strings.Cut(line, "\t")
-	if !ok || (!strings.HasPrefix(label, "    [") && !strings.HasPrefix(label, ">   [") && strings.TrimSpace(label) != "Agent" && strings.TrimSpace(strings.TrimPrefix(label, "> ")) != "Path:") {
-		return nil, false
+// guidanceTableRows receives a field record; labels never encode focus or columns.
+func (m model) guidanceTableRows(entry menuEntry, width int) []string {
+	label := row(entry.selected, entry.label)
+	role := "value"
+	if entry.selected {
+		role = "selected"
 	}
+	return m.fieldRows(label, entry.description, width, role)
+}
 
-	focused := strings.HasPrefix(label, "> ")
+func (m model) guidanceHeaderRows(label, description string, width int) []string {
+	return m.fieldRows("    "+label, description, width, "muted")
+}
+
+func (m model) fieldRows(label, description string, width int, role string) []string {
+	width = max(1, width)
 	if width < 54 {
-		rows := strings.Split(ansi.Hardwrap(m.contentLine(terminalText(label), width, false), width, true), "\n")
-		return append(rows, m.indentedRows("      "+description, width, "muted")...), true
+		rows := strings.Split(ansi.Hardwrap(m.style(terminalText(label), role), width, true), "\n")
+		return append(rows, m.textRows(description, width, 6, "muted")...)
 	}
-
 	const labelWidth = 30
-	descriptionRows := strings.Split(ansi.Wrap(terminalText(description), width-labelWidth-2, ""), "\n")
-	rows := make([]string, 0, len(descriptionRows))
-	for i, text := range descriptionRows {
-		left := strings.Repeat(" ", labelWidth+2)
-		if i == 0 {
-			left = padLine(terminalText(label), labelWidth) + "  "
+	labels := wrapContent(label, labelWidth)
+	descriptions := wrapContent(description, width-labelWidth-2)
+	var rows []string
+	for i := 0; i < max(len(labels), len(descriptions)); i++ {
+		left, right := "", ""
+		if i < len(labels) {
+			left = labels[i]
 		}
-		if focused {
-			rows = append(rows, m.style(padLine(left+text, width), "selected"))
-		} else {
-			rows = append(rows, m.contentLine(left, width, false)+m.style(text, "muted"))
+		if i < len(descriptions) {
+			right = descriptions[i]
 		}
+		rows = append(rows, m.style(padLine(left, labelWidth), role)+"  "+m.style(right, "muted"))
 	}
-	return rows, true
+	return rows
 }

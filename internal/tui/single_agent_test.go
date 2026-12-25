@@ -32,7 +32,7 @@ func TestInstallationStartsWithConfiguredAgents(t *testing.T) {
 			}
 			m, _ = press(m, "tab")
 			m, _ = press(m, "esc")
-			if m.page != managementPage || m.unsaved {
+			if m.page != managementPage || m.overlay == unsavedOverlayKind {
 				t.Fatal("Back from unchanged Skills did not return to Installation")
 			}
 		})
@@ -67,7 +67,7 @@ func TestWorkflowSkipsPickerForSoleConfiguredAgent(t *testing.T) {
 				t.Fatal("single-agent workflow exposed redundant agent navigation")
 			}
 			m, _ = press(m, "esc")
-			if m.unsaved {
+			if m.overlay == unsavedOverlayKind {
 				m, _ = press(m, "d")
 			}
 			if m.page != workflowsPage || !m.workflowOpen {

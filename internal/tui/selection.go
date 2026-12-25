@@ -107,7 +107,7 @@ func (m *model) toggleSkill(name string) {
 	}
 	roles := m.selected()
 	if roles[name] == "automatic" {
-		m.notice = "Disable Concise replies in Global settings before removing this skill."
+		m.setNotice("Disable Concise replies in Global settings before removing this skill.", feedbackAttention)
 		return
 	}
 	if roles[name] == "required" {
@@ -117,7 +117,7 @@ func (m *model) toggleSkill(name string) {
 				parents = append(parents, s.Name)
 			}
 		}
-		m.notice = "Required by: " + strings.Join(parents, ", ") + ". Remove those skills first."
+		m.setNotice("Required by: "+strings.Join(parents, ", ")+". Remove those skills first.", feedbackAttention)
 		return
 	}
 	if roles[name] != "" {
@@ -130,7 +130,7 @@ func (m *model) toggleSkill(name string) {
 		m.removed = without(m.removed, name)
 		m.draft.Requested = add(m.draft.Requested, name)
 	}
-	m.notice = "Selection staged; save to apply."
+	m.setNotice("Selection staged; save to apply.", feedbackSelection)
 }
 
 func (m *model) toggleGroup(names []string) {
@@ -144,6 +144,7 @@ func (m *model) toggleGroup(names []string) {
 		all = all && roles[name] != ""
 	}
 	if !all {
+		m.setNotice("Selection staged; save to apply.", feedbackSelection)
 		for _, name := range names {
 			m.removed = without(m.removed, name)
 			m.draft.Requested = add(m.draft.Requested, name)
@@ -163,7 +164,7 @@ func (m *model) toggleGroup(names []string) {
 			m.removed = add(m.removed, name)
 		}
 	}
-	m.notice = "Selection staged; installed helpers are retained."
+	m.setNotice("Selection staged; installed helpers are retained.", feedbackSelection)
 }
 
 type skillRow struct {
@@ -251,6 +252,7 @@ func (m *model) editSelection(key string) {
 			m.cursor = min(1, m.cursor+1)
 		case "enter":
 			id := providerIDs[m.cursor]
+			m.setNotice("", feedbackInfo)
 			m.storeProvider()
 			if slices.Contains(m.draft.Providers, id) {
 				m.draft.Providers = without(m.draft.Providers, id)
@@ -318,19 +320,23 @@ func check(selected bool) string {
 	return "[ ] "
 }
 
-func (m model) selectionLines() []string {
+func (m model) selectionBlocks() []contentBlock {
+	width, _ := m.viewportSize()
+	return m.selectionBlocksWidth(width)
+}
+
+func (m model) selectionBlocksWidth(width int) []contentBlock {
 	if m.page == agentsSetupPage {
-		lines := []string{"Select which agents the skills should be installed for.", ""}
-		lines = append(lines, "    Agent\tDescription")
+		blocks := []contentBlock{paragraph("Select which agents the skills should be installed for."), paragraph(""), contentBlock{kind: fieldHeaderBlock, label: "Agent", text: "Description"}}
 		for i, id := range providerIDs {
-			lines = append(lines, row(i == m.cursor, "  "+check(slices.Contains(m.draft.Providers, id))+providerName(id))+"\t"+providerDescription(id))
+			blocks = append(blocks, contentBlock{kind: fieldBlock, entry: menuEntry{id: id, label: "  " + check(slices.Contains(m.draft.Providers, id)) + providerName(id), description: providerDescription(id), selected: i == m.cursor}})
 		}
-		return lines
+		return blocks
 	}
-	lines := []string{}
+	blocks := []contentBlock{}
 	agents := m.skillAgents()
 	if len(agents) == 0 {
-		return []string{"Enable an agent on Agents to configure its skills."}
+		return []contentBlock{paragraph("Enable an agent on Agents to configure its skills.")}
 	}
 	var labels []string
 	for _, id := range agents {
@@ -341,24 +347,23 @@ func (m model) selectionLines() []string {
 		labels = append(labels, label)
 	}
 	if len(agents) > 1 {
-		lines = append(lines, strings.Join(labels, "   "), "")
+		blocks = append(blocks, paragraph(strings.Join(labels, "   ")), paragraph(""))
 	}
 	if m.catalogOnly {
-		lines = append(lines, "Skill catalog · Set up an agent to install skills.", "")
+		blocks = append(blocks, paragraph("Skill catalog · Set up an agent to install skills."), paragraph(""))
 	} else if m.workflowSetup {
-		lines = append(lines, "Install the skills below to use this workflow.", "Skills cannot be removed from this view.", "")
+		blocks = append(blocks, paragraph("Install the skills below to use this workflow."), paragraph("Skills cannot be removed from this view."), paragraph(""))
 	} else {
-		lines = append(lines, "Checked skills will be included after applying changes.", "")
+		blocks = append(blocks, paragraph("Checked skills will be included after applying changes."), paragraph(""))
 	}
 	if strings.TrimSpace(m.searches[m.provider()]) != "" {
-		lines = append(lines, "Bulk selection affects matches only.", "")
+		blocks = append(blocks, paragraph("Bulk selection affects matches only."), paragraph(""))
 	}
-	width, _ := m.viewportSize()
 	columns := newSkillColumns(width, m.skillColumnWidth())
 	if m.catalogOnly {
 		columns = skillColumns{skill: min(m.skillColumnWidth(), max(1, width-7))}
 	}
-	lines = append(lines, columns.header())
+	blocks = append(blocks, contentBlock{kind: skillBlock, text: columns.header(), role: "muted"})
 	roles := m.selected()
 	for i, r := range m.skillRows() {
 		toggle, label, installed, reason := "", "", "", ""
@@ -391,14 +396,22 @@ func (m model) selectionLines() []string {
 		if m.catalogOnly {
 			toggle, installed, reason = "", "", ""
 		}
-		lines = append(lines, row(i == m.cursor, columns.render(toggle, "", label, installed, "", reason)))
+		id := r.provider + "/skill/" + r.name
+		role := "value"
+		if r.category != "" {
+			id = r.provider + "/category/" + r.category
+			role = "heading"
+		}
+		blocks = append(blocks, contentBlock{kind: skillBlock, text: row(i == m.cursor, columns.render(toggle, "", label, installed, "", reason)), role: role, entry: menuEntry{id: id, selected: i == m.cursor}})
 	}
 	if len(m.skillRows()) == 0 {
-		lines = append(lines, "No matching skills for this agent's filter.")
+		blocks = append(blocks, paragraph("No matching skills for this agent's filter."))
 	}
 
-	return lines
+	return blocks
 }
+
+func (m model) selectionLines() []string { return contentLines(m.selectionBlocks()) }
 
 func (m model) scopedSkillNames() []string {
 	var names []string

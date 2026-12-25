@@ -32,7 +32,7 @@ func TestRefreshProtectsPendingDraft(t *testing.T) {
 				if cmd != nil || !m.draft.Concise || m.cursor != 1 {
 					t.Fatal("prompt input lost draft or focus")
 				}
-				if m.refreshPending != (key != "esc") || m.unsaved != (key != "esc") {
+				if m.refreshPending != (key != "esc") || m.overlay == unsavedOverlayKind != (key != "esc") {
 					t.Fatal("only Esc should go back from the prompt")
 				}
 			}

@@ -1,26 +1,21 @@
 package tui
 
-func (m model) overviewLines() []string {
-	general := m.agentLines()
+func (m model) overviewBlocks() []contentBlock {
+	blocks := m.agentBlocks()
 	if m.settingsDetails {
-		general = append(general, "", "Storage")
+		blocks = append(blocks, paragraph(""), heading("Storage"))
 		if m.saved.SharedStorage {
-			general = append(general, "Shared Markdown output: "+outputDescription(m.saved.Output), "Layout: "+storageLayout(m.saved))
+			blocks = append(blocks, labelled("Shared Markdown output", outputDescription(m.saved.Output)), labelled("Layout", storageLayout(m.saved)))
 		} else {
-			general = append(general, "Markdown output: Configured per LLM")
+			blocks = append(blocks, labelled("Markdown output", "Configured per LLM"))
 		}
-		general = append(general, "", "Source", "Development checkout", m.root)
-		general = append(general, "", "Refresh reads the current Development working tree, including uncommitted edits.")
+		blocks = append(blocks, paragraph(""), heading("Source"), contentBlock{kind: valueBlock, text: "Development checkout"}, paragraph(m.root), paragraph(""), paragraph("Refresh reads the current Development working tree, including uncommitted edits."))
 	}
-	for _, message := range []string{m.status.Native.Message, m.notice, m.err} {
-		if message != "" {
-			general = append(general, "", message)
+	for _, b := range []contentBlock{paragraph(m.status.Native.Message), {text: m.notice, role: m.projectStatus().role}, {text: m.err, role: "error"}} {
+		if b.text != "" {
+			blocks = append(blocks, paragraph(""), b)
 		}
 	}
-
-	return general
+	return blocks
 }
-
-func (m model) overviewRows(width int) []string {
-	return m.menuTableRows(m.overviewLines(), width, "Action")
-}
+func (m model) overviewLines() []string { return contentLines(m.overviewBlocks()) }

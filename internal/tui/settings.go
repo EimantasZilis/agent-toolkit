@@ -123,6 +123,7 @@ func (m *model) editSettings(key string) {
 	case "down", "j":
 		m.cursor = min(len(rows)-1, m.cursor+1)
 	case "enter":
+		m.setNotice("", feedbackInfo)
 		r := rows[m.cursor]
 
 		switch r.kind {
@@ -161,99 +162,79 @@ func (m model) guidanceEnabled() bool {
 	return m.draft.Concise || m.draft.FullTemplate || m.draft.DocumentationEnabled()
 }
 
-func (m model) settingsLines() []string {
-	lines := []string{
-		"Markdown storage",
-		"Skills save plans, reviews, and other Markdown files.",
-		"A shared storage policy helps agents find these files for later steps.",
-		"Changing location leaves existing artifacts in place.",
-		"",
-	}
-	if !m.draft.SharedStorage {
-		lines = append(lines, "Legacy storage: choose Local repo or External path to save one shared location.")
-		for _, id := range m.enabledProviders() {
-			lines = append(lines, providerName(id)+": "+outputDescription(m.draft.ForProvider(id).Output))
-		}
-	}
-
-	for i, r := range m.storageRows() {
-		switch r.kind {
-		case "local":
-			lines = append(lines, row(i == m.cursor, "  "+check(!m.globalOutput)+"Local repo\tKeep generated files alongside the code for review and version control."))
-		case "external":
-			lines = append(lines, row(i == m.cursor, "  "+check(m.globalOutput)+"External path\t[Recommended] Keep generated files outside repositories, organized by repository, skill, and branch."))
-		case "path":
-			path := m.outputPath
-			lines = append(lines, row(i == m.cursor, "      Path:\t"+path))
-		}
-	}
-	lines = append(lines, "", "Configured storage path: "+storageLayout(m.draft))
-	lines = append(lines, "", "Global settings",
-		"Updates global AGENTS.md for Codex and CLAUDE.md for Claude based on selected options.",
-		"Applies to this agent across all repositories.",
-		"This adds to context and token usage each session. Enable only the guidance you need.", "")
-	for _, id := range m.guidanceProviders() {
-		provider := m.providerView(id)
-		lines = append(lines, "  "+providerName(id))
-		guide := m.status.Guidance[id]
-		if guide.Path != "" {
-			lines = append(lines, "  File: "+guide.Path)
-		}
-		for i, r := range m.globalSettingsRows() {
-			if r.provider != id {
-				continue
+func (m model) settingsBlocks() []contentBlock {
+	var blocks []contentBlock
+	if m.wizard || m.settingsGroup != "guidance" {
+		blocks = append(blocks, heading("Markdown storage"), paragraph("Skills save plans, reviews, and other Markdown files."), paragraph("A shared storage policy helps agents find these files for later steps."), paragraph("Changing location leaves existing artifacts in place."), paragraph(""))
+		if !m.draft.SharedStorage {
+			blocks = append(blocks, paragraph("Legacy storage: choose Local repo or External path to save one shared location."))
+			for _, id := range m.enabledProviders() {
+				blocks = append(blocks, labelled(providerName(id), outputDescription(m.draft.ForProvider(id).Output)))
 			}
-			var label, target, description string
+		}
+		for i, r := range m.storageRows() {
+			label, description := "", ""
 			switch r.kind {
-			case "guidance":
-				target = guide.CodingPath
-				label = check(provider.draft.FullTemplate) + "Coding guidance"
-				description = "Follow coding standards and conventions when writing, editing and reviewing code."
-			case "documentation":
-				target = guide.DocumentationPath
-				label = check(provider.draft.DocumentationEnabled()) + "Documentation guidance"
-				description = "Write clear, structured documentation."
-			case "concise":
-				target = guide.ConcisePath
-				label = check(provider.draft.Concise) + "Concise replies"
-				description = "Use concise-output for concise responses."
+			case "local":
+				label = "  " + check(!m.globalOutput) + "Local repo"
+				description = "Keep generated files alongside the code for review and version control."
+			case "external":
+				label = "  " + check(m.globalOutput) + "External path"
+				description = "[Recommended] Keep generated files outside repositories, organized by repository, skill, and branch."
+			case "path":
+				label = "      Path:"
+				description = m.outputPath
 			}
-			lines = append(lines, row(i == m.cursor, "  "+label+"\t"+description))
-			if target != "" {
-				lines = append(lines, "      Installed target: "+target)
+			blocks = append(blocks, contentBlock{kind: fieldBlock, entry: menuEntry{id: r.kind, label: label, description: description, selected: i == m.cursor}})
+		}
+		blocks = append(blocks, paragraph(""), labelled("Configured storage path", storageLayout(m.draft)))
+	}
+	if m.wizard || m.settingsGroup != "storage" {
+		if len(blocks) > 0 {
+			blocks = append(blocks, paragraph(""))
+		}
+		blocks = append(blocks, heading("Global settings"), paragraph("Updates global AGENTS.md for Codex and CLAUDE.md for Claude based on selected options."), paragraph("Applies to this agent across all repositories."), paragraph("This adds to context and token usage each session. Enable only the guidance you need."), paragraph(""))
+		for _, id := range m.guidanceProviders() {
+			provider := m.providerView(id)
+			blocks = append(blocks, contentBlock{kind: valueBlock, text: providerName(id), indent: 2})
+			guide := m.status.Guidance[id]
+			if m.settingsDetails && guide.Path != "" {
+				blocks = append(blocks, contentBlock{kind: labelledBlock, label: "File", text: guide.Path, indent: 2})
 			}
-		}
-		lines = append(lines, "")
-	}
-	if len(m.enabledProviders()) == 0 {
-		lines = append(lines, "Add an agent in Settings to configure global settings.")
-	}
-	if !m.wizard && m.settingsGroup != "" {
-		split := 0
-		for i, line := range lines {
-			if line == "Global settings" {
-				split = i
-				break
+			for i, r := range m.globalSettingsRows() {
+				if r.provider != id {
+					continue
+				}
+				var label, target, description string
+				switch r.kind {
+				case "guidance":
+					target = guide.CodingPath
+					label = check(provider.draft.FullTemplate) + "Coding guidance"
+					description = "Follow coding standards and conventions when writing, editing and reviewing code."
+				case "documentation":
+					target = guide.DocumentationPath
+					label = check(provider.draft.DocumentationEnabled()) + "Documentation guidance"
+					description = "Write clear, structured documentation."
+				case "concise":
+					target = guide.ConcisePath
+					label = check(provider.draft.Concise) + "Concise replies"
+					description = "Use concise-output for concise responses."
+				}
+				blocks = append(blocks, contentBlock{kind: fieldBlock, entry: menuEntry{id: id + "/" + r.kind, label: "  " + label, description: description, selected: i == m.cursor}})
+				if m.settingsDetails && target != "" {
+					blocks = append(blocks, contentBlock{kind: labelledBlock, label: "Installed target", text: target, indent: 6})
+				}
 			}
+			blocks = append(blocks, paragraph(""))
 		}
-		if m.settingsGroup == "storage" {
-			lines = lines[1:split]
-		} else {
-			lines = lines[split+1:]
+		if len(m.enabledProviders()) == 0 {
+			blocks = append(blocks, paragraph("Add an agent in Settings to configure global settings."))
 		}
 	}
-	if !m.settingsDetails {
-		visible := []string{}
-		for _, line := range lines {
-			if strings.Contains(line, "Installed target:") || strings.HasPrefix(line, "  File:") {
-				continue
-			}
-			visible = append(visible, line)
-		}
-		lines = visible
-	}
-	return lines
+	return blocks
 }
+
+func (m model) settingsLines() []string { return contentLines(m.settingsBlocks()) }
 
 func (m model) focusedSetting(kind string) bool {
 	rows := m.globalSettingsRows()

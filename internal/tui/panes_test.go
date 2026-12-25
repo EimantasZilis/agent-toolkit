@@ -11,7 +11,7 @@ import (
 
 func TestSkillListLayoutStaysFixedWhileBrowsing(t *testing.T) {
 	for _, mode := range []string{"installation", "setup", "scoped", "workflow"} {
-		for _, size := range [][2]int{{40, 14}, {80, 24}, {109, 24}, {110, 14}, {120, 24}, {180, 40}} {
+		for _, size := range [][2]int{{20, 8}, {40, 14}, {80, 24}, {109, 24}, {110, 14}, {120, 24}, {180, 40}} {
 			t.Run(fmt.Sprintf("%s/%dx%d", mode, size[0], size[1]), func(t *testing.T) {
 				m, _ := workflowModel(t)
 				m.width, m.height, m.page = size[0], size[1], 1

@@ -6,20 +6,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// examplePromptRows distinguishes read-only examples from descriptions and inputs.
-func (m model) examplePromptRows(line string, width int) ([]string, bool) {
-	text := strings.TrimLeft(line, " ")
-	if text == "Example prompt" {
-		return m.indentedRows(line, width, "muted"), true
-	}
-	content, ok := strings.CutPrefix(text, "> ")
-	if !ok || text == line {
-		return nil, false
-	}
-
-	return m.exampleQuoteRows(content, len(line)-len(text), width), true
-}
-
 // exampleQuoteRows renders an explicitly identified prompt independently of menus.
 func (m model) exampleQuoteRows(content string, indentation, width int) []string {
 	left, right := 1, 0

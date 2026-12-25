@@ -218,7 +218,7 @@ func TestStaleReviewRequiresCorrectAction(t *testing.T) {
 func TestContentReviewControlsAndScrolling(t *testing.T) {
 	m, _ := readyModel(t, false)
 	m.width, m.height = 30, 8
-	m.dialogs = []dialog{{"Apply? [y/N]"}}
+	m.setReviewDialogs([]dialog{{"Apply? [y/N]"}})
 	m.preview.Desired = clone(m.saved)
 	m.preview.Operations = []operation{{Provider: "codex", Name: "fixture", Action: "update", Path: strings.Repeat("/long-destination", 30) + "\x1b[2J\r\u202e"}}
 	for i := 0; i < 150; i++ {
@@ -285,7 +285,7 @@ func TestReviewListsItemsAndAppliesOnce(t *testing.T) {
 		m.preview.Changes = append(m.preview.Changes, install.ContentChange{Provider: "codex", Name: name, Path: "/skills/" + name, Lines: []string{"+ detailed guidance text"}})
 	}
 	m.outputPathsToCreate = []string{"/tmp/output"}
-	m.dialogs = m.confirmations()
+	m.setReviewDialogs(m.confirmations())
 	before := m.View().Content
 	for _, text := range []string{"101 to install", "skill-000", "/skills/skill-000", "Apply? [y/N]"} {
 		if !strings.Contains(ansi.Strip(before), text) {
@@ -301,7 +301,7 @@ func TestReviewListsItemsAndAppliesOnce(t *testing.T) {
 		t.Fatal("arrow key did not select next item")
 	}
 	m, cmd = press(m, "y")
-	if cmd == nil || len(m.dialogs) != 0 || !m.busy {
+	if cmd == nil || len(m.dialogs) != 0 || !m.working() {
 		t.Fatal("apply did not start immediately")
 	}
 	m, _ = complete(m, cmd)

@@ -50,7 +50,8 @@ func TestProviderListsAndIndependentEdits(t *testing.T) {
 	if !m.dirty() {
 		t.Fatal("provider edits were not tracked")
 	}
-	m.unsaved, m.target = true, -1
+	m.target = navigationDestination{page: configurePage}
+	m.setOverlayFlag(unsavedOverlayKind, true)
 	m, _ = press(m, "d")
 	if m.dirty() || m.providerView("claude").guidanceEnabled() {
 		t.Fatal("discard did not restore both lists")

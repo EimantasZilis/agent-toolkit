@@ -3,10 +3,6 @@ package tui
 import (
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 // A step invokes a skill or offers alternative paths. Skill steps describe
@@ -220,8 +216,7 @@ func (m model) workflowSkills() []string {
 func (m *model) workflowKey(key string) bool {
 	if key == "esc" || key == "backspace" {
 		if m.workflowOpen {
-			m.workflowOpen = false
-			m.cursor = m.workflowIndex
+			m.returnPage()
 			return true
 		}
 		return false
@@ -230,14 +225,14 @@ func (m *model) workflowKey(key string) bool {
 	case "up", "k", "down", "j", "pgup", "pgdown", "ctrl+u", "ctrl+d":
 		step := 1
 		page := key == "pgup" || key == "pgdown" || key == "ctrl+u" || key == "ctrl+d"
-		if page {
-			_, height := m.viewportSize()
-			step = max(1, height-1)
-		}
 		if key == "up" || key == "k" || key == "pgup" || key == "ctrl+u" {
 			step = -step
 		}
 		if !m.workflowOpen {
+			if page {
+				_, height := m.viewportSize()
+				step *= max(1, height-1)
+			}
 			m.cursor = min(len(workflows)-1, max(0, m.cursor+step))
 			return true
 		}
@@ -251,12 +246,14 @@ func (m *model) workflowKey(key string) bool {
 			return true
 		}
 		width, height = m.workflowPreviewSize(width, m.workflowGuideHeight(width, height))
-		limit := max(0, len(m.workflowRender(m.workflowGuideLines(), width))-height)
+		step *= max(1, height-1)
+		limit := max(0, len(m.workflowRender(m.workflowGuideBlocks(), width))-height)
 		m.workflowScroll = min(limit, max(0, m.workflowScroll+step))
 		return true
 	case "enter", "space", " ":
 		if !m.workflowOpen {
-			m.workflowIndex = m.cursor
+			m.openPage(workflowsPage, "")
+			m.workflowIndex = m.parents[len(m.parents)-1].cursor
 			m.workflowOpen = true
 			m.workflowScroll = 0
 			m.workflowStepIndex = 0
@@ -271,8 +268,8 @@ func (m *model) workflowKey(key string) bool {
 		m.wizard = false
 		m.initial = nil
 		m.workflowTargets = nil
-		m.page, m.cursor = agentsSetupPage, 0
-		m.notice = "Choose an installed agent to review required skills."
+		m.replacePage(agentsSetupPage, 0)
+		m.setNotice("Choose an installed agent to review required skills.", feedbackInfo)
 		if m.skipWorkflowAgentPicker() {
 			m.openWorkflowSkills(m.saved.Providers[0])
 		}
@@ -295,19 +292,20 @@ func (m *model) openWorkflowSkills(id string) {
 	}
 	m.workflowTargets = []string{id}
 	m.focusProvider(id)
-	m.positions[0] = m.cursor
-	m.page, m.cursor = skillsPage, 0
+	m.positions[agentsSetupPage] = m.cursor
+	m.replacePage(skillsPage, 0)
 	m.scroll, m.manualScroll = 0, false
-	m.notice = "Review required skills for " + providerName(id) + "."
+	m.setNotice("Review required skills for "+providerName(id)+".", feedbackInfo)
 }
 
-func (m model) workflowNavigationLines() []string {
-	lines := []string{"Choose a workflow", ""}
+func (m model) workflowNavigationBlocks() []contentBlock {
+	blocks := []contentBlock{heading("Choose a workflow"), paragraph("")}
 	for i, w := range workflows {
-		lines = append(lines, row(m.cursor == i, w.name)+"\t"+w.purpose)
+		blocks = append(blocks, menuItem(fmt.Sprint(i), w.name, w.purpose, i == m.cursor))
 	}
-	return lines
+	return blocks
 }
+func (m model) workflowNavigationLines() []string { return contentLines(m.workflowNavigationBlocks()) }
 
 // Only providers needing a selection change offer an install action.
 func (m model) workflowActionProviders() []string {
@@ -320,17 +318,15 @@ func (m model) workflowActionProviders() []string {
 	return ids
 }
 
-func (m model) workflowGuideLines() []string {
-	entry := m.workflowEntries()[m.workflowStepIndex]
-	step := entry.step
-	lines := []string{step.label(), "", "Description: " + stepSummary(step), "When: " + step.when, "Requires: " + step.requires}
-	lines = append(lines, "", "Example prompt", "> "+step.prompt)
-	lines = append(lines, "", "Returns: "+step.returns)
+func (m model) workflowGuideBlocks() []contentBlock {
+	step := m.workflowEntries()[m.workflowStepIndex].step
+	blocks := []contentBlock{heading(step.label()), paragraph(""), labelled("Description", stepSummary(step)), labelled("When", step.when), labelled("Requires", step.requires), paragraph(""), {kind: promptBlock, text: step.prompt}, paragraph(""), labelled("Returns", step.returns)}
 	if step.next != "" {
-		lines = append(lines, "", "Next: "+step.next)
+		blocks = append(blocks, labelled("Next", step.next))
 	}
-	return lines
+	return blocks
 }
+func (m model) workflowGuideLines() []string { return contentLines(m.workflowGuideBlocks()) }
 
 func (m model) workflowAction(id string) (string, bool) {
 	view := m.providerView(id)
@@ -366,52 +362,16 @@ func (m model) workflowLines() []string {
 	return m.workflowGuideLines()
 }
 
-func (m model) workflowRender(lines []string, width int) []string {
-	var rows []string
-	for i, line := range lines {
-		text := terminalText(line)
-		if m.workflowOpen && strings.HasPrefix(line, "> Use ") {
-			rows = append(rows, m.exampleQuoteRows(strings.TrimPrefix(line, "> "), 0, width)...)
-			continue
-		}
-		if promptRows, ok := m.examplePromptRows(line, width); ok {
-			rows = append(rows, promptRows...)
-			continue
-		}
-		label, _, _ := strings.Cut(strings.TrimSpace(line), ":")
-		switch label {
-		case "Description", "When", "Requires", "Returns", "Next":
-			rows = append(rows, m.indentedRows(line, width, "muted")...)
-			continue
-		}
-		if number, _, ok := strings.Cut(strings.TrimSpace(line), ". "); ok {
-			if n, err := strconv.Atoi(number); err == nil && n > 0 {
-				text = m.style(text, "value")
-				rows = append(rows, strings.Split(ansi.Hardwrap(ansi.Wrap(text, width, ""), width, true), "\n")...)
-				continue
-			}
-		}
-		if description, ok := m.descriptionRows(line, width); ok {
-			rows = append(rows, description...)
-			continue
-		}
-		if m.workflowOpen && line == workflows[m.workflowIndex].purpose {
-			rows = append(rows, m.indentedRows(line, width, "muted")...)
-			continue
-		} else if !m.workflowOpen && i > 0 && i%3 == 0 {
-			// Descriptions share row indentation but are never menu items.
-			text = m.style(text, "muted")
-		} else {
-			text = m.contentLine(text, width, i == 0)
-		}
-		rows = append(rows, strings.Split(ansi.Hardwrap(ansi.Wrap(text, width, ""), width, true), "\n")...)
-	}
-	return rows
+func (m model) workflowRender(blocks []contentBlock, width int) []string {
+	return m.renderContent(blocks, width, "Workflow").rows
 }
 
 func (m model) workflowGuideHeight(width, height int) int {
 	actions := m.workflowActionRows(width)
-	return max(1, height-len(actions)-1)
+	if height-len(actions)-1 < 3 {
+		return height
+	}
+	return height - len(actions) - 1
 }
 
 func (m model) workflowActionRows(width int) []string {
@@ -433,40 +393,46 @@ func (m model) workflowActionRows(width int) []string {
 		lines = append(lines, providerName(id)+": "+status)
 	}
 	if len(m.saved.Providers) == 0 {
-		return m.workflowRender([]string{"Set up an agent from Home › Set up to install workflow skills."}, width)
+		return m.workflowRender([]contentBlock{paragraph("Set up an agent from Home › Set up to install workflow skills.")}, width)
 	}
 	if len(m.installedProviders()) == 0 {
 		lines = append([]string{"No agents installed. Open Home › Skills to set up an agent first.", ""}, lines...)
 	}
-	return m.workflowRender(append([]string{""}, lines...), width)[1:]
+	blocks := make([]contentBlock, 0, len(lines))
+	for _, line := range lines {
+		blocks = append(blocks, paragraph(line))
+	}
+	return m.workflowRender(blocks, width)
 }
 
 func (m model) workflowRows(width int) []string {
 	_, height := m.viewportSize()
 	if !m.workflowOpen {
-		rows := m.menuTableRows(m.workflowNavigationLines(), width, "Workflow")
-		anchor := 0
-		for i, line := range rows {
-			if strings.HasPrefix(ansi.Strip(line), "> ") {
-				anchor = i
-			}
-		}
-		start := min(max(0, len(rows)-height), max(0, anchor-height+2))
+		rendered := m.renderContent(m.workflowNavigationBlocks(), width, "Workflow")
+		rows := rendered.rows
+		start := min(max(0, len(rows)-height), rendered.selectionOffset(height))
 		return rows[start:min(len(rows), start+height)]
 	}
 
-	actions := m.workflowActionRows(width)
-	// Tiny terminals show the available installation status.
-	if len(actions)+2 > height {
-		start := max(0, len(actions)-height)
-		return actions[start:min(len(actions), start+height)]
-	}
 	bodyHeight := m.workflowGuideHeight(width, height)
 	body := m.workflowCompactRows(width, bodyHeight)
+	if bodyHeight == height {
+		return body
+	}
 	body = append(body, "")
-	return append(body, actions...)
+	return append(body, m.workflowActionRows(width)...)
 }
 
 func (m model) workflowVisible() bool {
-	return m.loaded && m.page == workflowsPage && !m.help && !m.conflictReview && !m.errorReview && len(m.dialogs) == 0
+	return m.loaded && m.page == workflowsPage && m.overlay == noOverlay
+}
+
+// workflowPreviewOverflows uses the same allocation as rendering and scrolling.
+func (m model) workflowPreviewOverflows() bool {
+	if !m.workflowOpen {
+		return false
+	}
+	width, height := m.viewportSize()
+	width, height = m.workflowPreviewSize(width, m.workflowGuideHeight(width, height))
+	return height > 0 && len(m.workflowRender(m.workflowGuideBlocks(), width)) > height
 }

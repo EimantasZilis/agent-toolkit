@@ -3,12 +3,10 @@ package tui
 import (
 	"strings"
 	"unicode"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 func (m model) skillsPreviewVisible() bool {
-	return m.loaded && m.page == skillsPage && !m.help && !m.errorReview && !m.conflictReview && len(m.dialogs) == 0
+	return m.loaded && m.page == skillsPage && m.overlay == noOverlay
 }
 
 func (m model) focusedSkillName() string {
@@ -85,10 +83,14 @@ func (m model) skillDescriptionRows(width int) []string {
 	for _, line := range promptWrap("Description", width) {
 		result = append(result, m.sectionHeading(line, width))
 	}
-	for _, line := range promptWrap(title, width) {
-		result = append(result, m.style(line, "value"))
+	_, height := m.viewportSize()
+	_, _, _, ph := skillsPaneSize(m.layout().bodyWidth, height)
+	if ph >= 4 {
+		for _, line := range promptWrap(title, width) {
+			result = append(result, m.style(line, "value"))
+		}
+		result = append(result, "")
 	}
-	result = append(result, "")
 	for _, line := range promptWrap(body, width) {
 		result = append(result, m.style(line, "muted"))
 	}
@@ -96,35 +98,18 @@ func (m model) skillDescriptionRows(width int) []string {
 }
 
 func skillsPaneSize(width, height int) (listWidth, listHeight, previewWidth, previewHeight int) {
-	if height <= 1 {
-		return width, 0, width, height
-	}
-	if width >= 100 {
-		listWidth = width * 2 / 5
-		return listWidth, height, width - listWidth - 3, height
-	}
-	previewHeight = max(1, height/3)
-	listHeight = max(0, height-previewHeight-1)
-	return width, listHeight, width, previewHeight
+	p := allocatePanes(width, height, skillsPane)
+	return p.listWidth, p.listHeight, p.previewWidth, p.previewHeight
 }
 
 func (m model) skillsRows(width int) []string {
 	_, height := m.viewportSize()
 	lw, lh, pw, ph := skillsPaneSize(width, height)
-	listModel := m
-	// selectionLines derives its column widths from the viewport.
-	listModel.width = lw + 4
-	list := listModel.pageRows(lw)
-	anchor := 0
-	for i, line := range list {
-		if strings.HasPrefix(ansi.Strip(line), "> ") {
-			anchor = i
-		}
-	}
-	list = workflowWindow(list, max(0, anchor-lh+2), lh)
+	rendered := m.pageContent(lw)
+	list := workflowWindow(rendered.rows, rendered.selectionOffset(lh), lh)
 	preview := workflowWindow(m.skillDescriptionRows(pw), m.descriptionScroll, ph)
 	if height <= 1 {
-		return preview
+		return list
 	}
 	if width >= 100 {
 		result := make([]string, height)
@@ -133,12 +118,18 @@ func (m model) skillsRows(width int) []string {
 		}
 		return result
 	}
-	return append(append(list, m.style(strings.Repeat("─", width), "muted")), preview...)
+	if allocatePanes(width, height, skillsPane).divider {
+		list = append(list, m.style(strings.Repeat("─", width), "muted"))
+	}
+	return append(list, preview...)
 }
 
 func (m *model) scrollSkillDescription(key string) {
 	width, height := m.viewportSize()
 	_, _, pw, ph := skillsPaneSize(width, height)
+	if ph == 0 {
+		return
+	}
 	limit := max(0, len(m.skillDescriptionRows(pw))-ph)
 	step := max(1, ph-1)
 	if key == "pgup" {

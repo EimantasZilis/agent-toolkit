@@ -34,7 +34,7 @@ func TestLongConflictReviewCanScrollAndReturn(t *testing.T) {
 			}
 			for _, key := range []string{"s", "y", "space"} {
 				m, cmd = press(m, key)
-				if cmd != nil || !m.conflictReview || !reflect.DeepEqual(m.draft, before) {
+				if cmd != nil || m.overlay != conflictOverlay || !reflect.DeepEqual(m.draft, before) {
 					t.Fatal("conflict review changed settings or started an operation")
 				}
 			}
@@ -53,7 +53,7 @@ func TestLongConflictReviewCanScrollAndReturn(t *testing.T) {
 				t.Fatal("last conflicting path is unreachable")
 			}
 			m, cmd = press(m, "backspace")
-			if cmd != nil || m.conflictReview || m.err != "" || m.page != managementPage || !reflect.DeepEqual(m.draft, before) || len(b.calls) != 0 {
+			if cmd != nil || m.overlay == conflictOverlay || m.err != "" || m.page != managementPage || !reflect.DeepEqual(m.draft, before) || len(b.calls) != 0 {
 				t.Fatal("back did not restore menu and preserve draft without I/O")
 			}
 		})
@@ -244,7 +244,7 @@ func TestSkillsReviewCombinesContentAndSelectionChanges(t *testing.T) {
 	m.toggleSkill("python-standards")
 	m, cmd := press(m, "s")
 	m, _ = complete(m, cmd)
-	if m.err != "" || m.unsaved || m.refreshPending || len(m.dialogs) == 0 {
+	if m.err != "" || m.overlay == unsavedOverlayKind || m.refreshPending || len(m.dialogs) == 0 {
 		t.Fatalf("combined review failed: %s", m.err)
 	}
 	changes := map[string]string{}
@@ -268,11 +268,11 @@ func TestSkillsHasSingleReviewAction(t *testing.T) {
 		m, b := readyModel(t, false)
 		m.page, m.width, m.height = skillsPage, 240, 40
 		m.draft.Concise = dirty
-		if !strings.Contains(m.skillsHelp(), "s save") || strings.Contains(m.skillsHelp(), "refresh") {
+		if !strings.Contains(m.pageShortcuts(), "s save") || strings.Contains(m.pageShortcuts(), "refresh") {
 			t.Fatal("Skills footer must offer one review action")
 		}
 		next, cmd := press(m, "r")
-		if cmd != nil || next.unsaved || next.refreshPending || len(b.calls) != 0 || !reflect.DeepEqual(next.draft, m.draft) {
+		if cmd != nil || next.overlay == unsavedOverlayKind || next.refreshPending || len(b.calls) != 0 || !reflect.DeepEqual(next.draft, m.draft) {
 			t.Fatal("removed refresh shortcut changed the draft or started work")
 		}
 	}

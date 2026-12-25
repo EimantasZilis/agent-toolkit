@@ -22,7 +22,7 @@ func (m model) reviewKey(key string) (tea.Model, tea.Cmd) {
 	case "pgup", "pgdown":
 		width, height := m.viewportSize()
 		rows, anchor := m.reviewTableRows(items, width)
-		base := max(0, anchor-height+2)
+		base := reviewBase(anchor, height)
 		step := max(1, height-1)
 		if key == "pgup" {
 			step = -step
@@ -30,19 +30,18 @@ func (m model) reviewKey(key string) (tea.Model, tea.Cmd) {
 		m.reviewScroll = min(max(0, len(rows)-height-base), max(0, m.reviewScroll+step))
 	case "y", "Y":
 		if len(items) > 0 {
-			m.dialogs = nil
+			m.setReviewDialogs(nil)
 			return m.apply()
 		}
 	case "n", "enter", "backspace":
-		m.dialogs = nil
+		m.setReviewDialogs(nil)
 		m.depart = false
-		m.scroll, m.manualScroll = 0, false
-		m.notice = "Review canceled; draft preserved."
+		m.setNotice("Review canceled; draft preserved.", feedbackInfo)
 		if len(items) == 0 {
-			m.notice = "No changes to apply."
+			m.setNotice("No changes to apply.", feedbackInfo)
 		}
 		if m.applyRequest.Intent == install.Migrate {
-			m.notice = "Migration canceled; linked installations unchanged."
+			m.setNotice("Migration canceled; linked installations unchanged.", feedbackInfo)
 		}
 	}
 	return m, nil
@@ -55,7 +54,7 @@ func (m model) reviewContextRows(item reviewItem, width int) []string {
 	}
 	var rows []string
 	for _, line := range lines {
-		rows = append(rows, m.indentedRows("    "+line, width, "muted")...)
+		rows = append(rows, m.textRows(line, width, 4, "muted")...)
 	}
 	return rows
 }
@@ -71,18 +70,21 @@ func (m model) reviewRows(width int) []string {
 	}
 	_, height := m.viewportSize()
 	rows, anchor := m.reviewTableRows(items, width)
-	return workflowWindow(rows, max(0, anchor-height+2)+m.reviewScroll, height)
+	return workflowWindow(rows, reviewBase(anchor, height)+m.reviewScroll, height)
 }
 
 func (m model) reviewTableRows(items []reviewItem, width int) ([]string, int) {
 	var lines []string
-	for _, line := range promptWrap("Review changes", width) {
-		lines = append(lines, m.sectionHeading(line, width))
+	_, height := m.viewportSize()
+	if height > 8 {
+		for _, line := range promptWrap("Review changes", width) {
+			lines = append(lines, m.sectionHeading(line, width))
+		}
+		for _, line := range promptWrap("Review the pending installation and configuration changes.", width) {
+			lines = append(lines, m.style(line, "muted"))
+		}
+		lines = append(lines, "")
 	}
-	for _, line := range promptWrap("Review the pending installation and configuration changes.", width) {
-		lines = append(lines, m.style(line, "muted"))
-	}
-	lines = append(lines, "")
 	stacked := width < 64
 	changeWidth, agentWidth := 8, 13
 	itemWidth := 9
@@ -101,7 +103,7 @@ func (m model) reviewTableRows(items []reviewItem, width int) ([]string, int) {
 	lines = append(lines, m.style(strings.Repeat("─", width), "muted"))
 	anchor := 0
 	for i, item := range items {
-		if i == m.reviewIndex && i > 0 {
+		if i == m.reviewIndex {
 			anchor = len(lines)
 		}
 		agent := "All agents"
@@ -109,12 +111,12 @@ func (m model) reviewTableRows(items []reviewItem, width int) ([]string, int) {
 			agent = providerName(item.provider)
 		}
 		if stacked {
-			lines = append(lines, m.tableRecordRows(row(i == m.reviewIndex, item.name), "Change: "+item.group+" · Agent: "+agent, width, itemWidth, true)...)
+			lines = append(lines, m.tableRecordRows(menuEntry{id: item.provider + "/" + item.name, label: item.name, description: "Change: " + item.group + " · Agent: " + agent, selected: i == m.reviewIndex}, width, itemWidth, true)...)
 			if item.destination != "" {
-				lines = append(lines, m.indentedRows("    Destination: "+item.destination, width, "muted")...)
+				lines = append(lines, m.textRows("Destination: "+item.destination, width, 4, "muted")...)
 			}
 		} else {
-			record := m.tableRecordRows(row(i == m.reviewIndex, item.name), agent, itemWidth+2+agentWidth, itemWidth, false)
+			record := m.tableRecordRows(menuEntry{id: item.provider + "/" + item.name, label: item.name, description: agent, selected: i == m.reviewIndex}, itemWidth+2+agentWidth, itemWidth, false)
 			destination := promptWrap(terminalText(item.destination), destinationWidth)
 			for j := 0; j < max(len(record), len(destination)); j++ {
 				change, left, right := "", "", ""
@@ -135,27 +137,18 @@ func (m model) reviewTableRows(items []reviewItem, width int) ([]string, int) {
 	return lines, anchor
 }
 
-func (m model) reviewShortcuts() string {
-	items := m.reviewItems()
-	if len(items) == 0 {
-		return "Enter/Esc back"
-	}
-	var actions []string
-	if len(items) > 1 {
-		actions = append(actions, "↑↓ select")
-	}
-	width, height := m.viewportSize()
-	rows, _ := m.reviewTableRows(items, width)
-	if len(rows) > height {
-		actions = append(actions, "PgUp/PgDn scroll")
-	}
-	return strings.Join(append(actions, "Esc back"), " · ")
-}
-
 func (m model) reviewStatus() string {
 	counts := map[string]int{}
 	for _, item := range m.reviewItems() {
 		counts[item.group]++
 	}
 	return fmt.Sprintf("%d to install · %d to remove · %d to change", counts["Install"], counts["Remove"], counts["Change"])
+}
+
+// Retain the selected label when introductory text would consume the body.
+func reviewBase(anchor, height int) int {
+	if anchor >= height {
+		return anchor
+	}
+	return 0
 }

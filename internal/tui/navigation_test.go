@@ -37,6 +37,7 @@ func TestFreshStartupOpensHome(t *testing.T) {
 
 func TestSettingsSessionMustBeResolvedBeforeLeaving(t *testing.T) {
 	m, b := readyModel(t, false)
+	m.resetNavigation(homePage)
 	next, _ := m.openArea(2)
 	m = next.(model)
 	m, _ = press(m, "down")
@@ -51,15 +52,15 @@ func TestSettingsSessionMustBeResolvedBeforeLeaving(t *testing.T) {
 		t.Fatal("settings page lost draft")
 	}
 	m, _ = press(m, "esc")
-	if !m.unsaved {
+	if m.overlay != unsavedOverlayKind {
 		t.Fatal("leaving settings skipped draft resolution")
 	}
 	m, _ = press(m, "enter")
-	if !m.unsaved || !m.dirty() || m.page != settingsMenuPage {
+	if m.overlay != unsavedOverlayKind || !m.dirty() || m.page != settingsMenuPage {
 		t.Fatal("Enter must leave the prompt open")
 	}
 	m, _ = press(m, "esc")
-	if m.unsaved || !m.dirty() || m.page != settingsMenuPage {
+	if m.overlay == unsavedOverlayKind || !m.dirty() || m.page != settingsMenuPage {
 		t.Fatal("Esc must go back while preserving the draft")
 	}
 	m, _ = press(m, "esc")
@@ -100,7 +101,7 @@ func TestOpeningAgentsResolvesPendingSettings(t *testing.T) {
 	for _, key := range []string{"down", "enter", "down", "enter", "esc", "up", "enter"} {
 		m, _ = press(m, key)
 	}
-	if !m.unsaved || !m.dirty() || m.page != settingsMenuPage {
+	if m.overlay != unsavedOverlayKind || !m.dirty() || m.page != settingsMenuPage {
 		t.Fatal("opening Agents must resolve pending guidance changes")
 	}
 	m, _ = press(m, "d")
@@ -126,7 +127,7 @@ func TestWorkflowHandoffDiscardReturnsToWorkflow(t *testing.T) {
 	m, _ = press(m, "enter")
 	m, _ = press(m, "space")
 	m, _ = press(m, "esc")
-	if !m.unsaved {
+	if m.overlay != unsavedOverlayKind {
 		t.Fatal("workflow handoff discarded changes without a choice")
 	}
 	m, _ = press(m, "d")
@@ -160,20 +161,20 @@ func TestMenuDescriptionsRemainMutedWhenWrapped(t *testing.T) {
 			m, _ := readyModel(t, false)
 			m.page, m.cursor, m.managedAgent = route(page), 0, "codex"
 			rendered := strings.Join(m.bodyRows(width), "\n")
-			for _, line := range m.viewLines() {
-				label, description, ok := strings.Cut(line, "\t")
-				if !ok {
+			for _, block := range m.pageBlocks() {
+				description := block.entry.description
+				if block.kind != menuBlock {
 					continue
 				}
 				// At narrow widths descriptions remain separate from label focus.
 				if width < 54 {
-					for _, expected := range m.indentedRows("    "+description, width, "muted") {
+					for _, expected := range m.textRows(description, width, 4, "muted") {
 						if !strings.Contains(rendered, expected) {
 							t.Fatalf("page %d width %d: description lost muted style: %q", page, width, expected)
 						}
 					}
 				}
-				if strings.HasPrefix(label, "> ") && !strings.Contains(ansi.Strip(rendered), "> ") {
+				if block.entry.selected && !strings.Contains(ansi.Strip(rendered), "> ") {
 					t.Fatalf("page %d width %d lost selected label", page, width)
 				}
 			}

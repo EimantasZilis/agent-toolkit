@@ -3,8 +3,6 @@ package tui
 import (
 	"fmt"
 	"strings"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 type workflowEntry struct {
@@ -62,36 +60,26 @@ func stepSummary(step workflowStep) string {
 	return step.returns
 }
 
-func (m model) workflowStepRows(width int) ([]string, int) {
-	var lines []string
+func (m model) workflowStepContent(width int) renderedContent {
+	blocks := []contentBlock{paragraph(workflows[m.workflowIndex].purpose), paragraph("")}
 	group := ""
 	for i, entry := range m.workflowEntries() {
 		if entry.group != group {
 			group = entry.group
-			lines = append(lines, "", group, "")
+			blocks = append(blocks, paragraph(""), paragraph(group), paragraph(""))
 		}
-		label := fmt.Sprintf("%d. %s", entry.number, entry.step.label())
-		lines = append(lines, row(i == m.workflowStepIndex, label)+"\t")
+		blocks = append(blocks, menuItem(fmt.Sprint(i), fmt.Sprintf("%d. %s", entry.number, entry.step.label()), "", i == m.workflowStepIndex))
 	}
-	rows := m.workflowRender([]string{workflows[m.workflowIndex].purpose, ""}, width)
-	rows = append(rows, m.menuTableRows(lines, width, "Step")...)
-	anchor := 0
-	for i, line := range rows {
-		if strings.HasPrefix(ansi.Strip(line), "> ") {
-			anchor = i
-		}
-	}
-	return rows, anchor
+	return m.renderContent(blocks, width, "Step")
+}
+func (m model) workflowStepRows(width int) ([]string, int) {
+	r := m.workflowStepContent(width)
+	return r.rows, r.selectedStart
 }
 
 func (m model) workflowPreviewSize(width, height int) (int, int) {
-	if height < 4 {
-		return width, height
-	}
-	if width >= 90 {
-		return width - width/3 - 3, height
-	}
-	return width, max(1, height-max(1, height/3)-1)
+	p := allocatePanes(width, height, workflowPane)
+	return p.previewWidth, p.previewHeight
 }
 
 func workflowWindow(rows []string, offset, height int) []string {
@@ -104,25 +92,19 @@ func workflowWindow(rows []string, offset, height int) []string {
 }
 
 func (m model) workflowCompactRows(width, height int) []string {
-	previewWidth, previewHeight := m.workflowPreviewSize(width, height)
-	preview := workflowWindow(m.workflowRender(m.workflowGuideLines(), previewWidth), m.workflowScroll, previewHeight)
-	if height < 4 {
-		return preview
-	}
-	if width >= 90 {
-		listWidth := width / 3
-		list, anchor := m.workflowStepRows(listWidth)
-		list = workflowWindow(list, max(0, anchor-height+3), height)
+	p := allocatePanes(width, height, workflowPane)
+	preview := workflowWindow(m.workflowRender(m.workflowGuideBlocks(), p.previewWidth), m.workflowScroll, p.previewHeight)
+	rendered := m.workflowStepContent(p.listWidth)
+	list := workflowWindow(rendered.rows, rendered.selectionOffset(p.listHeight), p.listHeight)
+	if p.split {
 		rows := make([]string, height)
 		for i := range rows {
-			rows[i] = list[i] + strings.Repeat(" ", max(0, listWidth-ansi.StringWidth(list[i]))) +
-				m.style(" │ ", "muted") + preview[i]
+			rows[i] = padLine(list[i], p.listWidth) + m.style(" │ ", "muted") + preview[i]
 		}
 		return rows
 	}
-	listHeight := max(1, height/3)
-	list, anchor := m.workflowStepRows(width)
-	rows := workflowWindow(list, max(0, anchor-listHeight+1), listHeight)
-	rows = append(rows, m.style(strings.Repeat("─", width), "muted"))
-	return append(rows, preview...)
+	if p.divider {
+		list = append(list, m.style(strings.Repeat("─", width), "muted"))
+	}
+	return append(list, preview...)
 }

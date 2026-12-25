@@ -17,6 +17,9 @@ func (m model) matchesSkill(provider, name string) bool {
 }
 
 func (m *model) focusDiscovery(provider string) {
+	if m.noticeKind == feedbackAttention {
+		m.setNotice("", feedbackInfo)
+	}
 	m.descriptionScroll = 0
 	for i, r := range m.skillRows() {
 		if r.provider == provider {

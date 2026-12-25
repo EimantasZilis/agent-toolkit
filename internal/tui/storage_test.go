@@ -62,7 +62,8 @@ func TestSharedStorageEditingAndDirectoryConfirmation(t *testing.T) {
 	if !m.dirty() {
 		t.Fatal("shared root change not detected")
 	}
-	m.unsaved, m.target = true, -1
+	m.target = navigationDestination{page: configurePage}
+	m.setOverlayFlag(unsavedOverlayKind, true)
 	m, _ = press(m, "d")
 	if m.dirty() || m.draft.Output != path {
 		t.Fatal("discard lost shared root")

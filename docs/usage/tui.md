@@ -299,7 +299,13 @@ the draft. The footer keeps an unsaved-configuration indicator alongside notices
 
 Conflicts show the agent, affected item, path, cause, and recovery guidance. Press `e` when an error is shown to read its full message in a scrollable view; Enter or Esc returns. No recovery action changes files automatically.
 
-On Skills, all rows use the full browsing area at every terminal width.
+Small terminals reserve space for input and confirmation before the scrolling
+body. When framing would leave fewer than three body rows, the TUI omits the
+frame and secondary status. Skills and workflow guides keep the selected row
+and preview together whenever at least two body rows fit, omitting their divider
+when necessary. Very short previews omit supporting titles and blank space;
+workflow installation counts yield space to the guide. Resizing preserves
+selection and clamps each scrolling region to its new bounds.
 
 The Agents page selects Codex and Claude Code. On Skills, press `/` to search names and descriptions for the focused agent. Enter accepts and Esc restores the previous query. Press `c` while browsing to clear the focused agent’s filter. Each agent retains its own search. Category toggles and `a` affect search matches only. Clearing search restores the previous expansion state.
 
@@ -310,8 +316,8 @@ skills. With multiple configured agents, the Agents view is shown.
 ## Discover a workflow
 
 The [workflow index](workflows.md#workflows-available-in-the-tui) lists every
-TUI guide and its skill sequence, including short review-comment and clipboard
-combinations.
+TUI guide and its skill sequence, including the pull-request review and comment
+workflow.
 
 Choose **Explore workflows** before setup, or **Workflows** after installation. Use Up/Down to choose a task and
 Enter to open its guide. The guide shows a compact step list with optional and alternative
@@ -353,8 +359,12 @@ also discloses any managed content refreshed during reconciliation.
 
 Canceling review keeps the installation draft. Esc from the handoff offers
 Save, Discard changes, or Cancel when edits are pending.
-Discard returns to the originating workflow. Successful apply also returns
-there after updating the installation.
+Discard returns to the originating workflow and reports **Changes discarded.
+Nothing applied.** Successful apply also returns
+there after updating the installation status and shows **Applied. Start a new
+agent session.** This instruction remains visible at narrow terminal widths.
+Opening setup again when every workflow skill is installed adds no selections;
+an unchanged review says **No changes to apply** and cannot apply anything.
 
 Arrow keys select a step. Page Up/Page Down scroll its preview. After installation,
 Enter opens required skill setup. Esc returns from the guide to the workflow list, and from the list to
@@ -366,3 +376,49 @@ above status and keyboard help. Its label identifies the field and, for search,
 the target agent. Long values scroll horizontally to keep the cursor visible.
 Enter accepts and Esc restores the previous value. Ctrl+u clears the field only when editing an output path.
 After Enter, active search filters remain in this area, labelled by agent, while focus returns to the list. Press `/` to edit the focused agent’s filter or `c` to clear it directly. The `c clear filter` shortcut appears only when the focused agent has an active filter. All active agent filters stay visible; the area closes when all are cleared. Output-path entry closes when editing ends.
+
+### Contextual feedback and compact controls
+
+Skills keeps action feedback and pending configuration visible in the fixed status
+area. Errors and active operations take priority over installation counts. Narrow
+layouts use shorter counts and omit whole secondary shortcuts rather than showing
+partial commands. Detailed Help retains the full applicable controls.
+Success instructions survive navigation until another action replaces them.
+Protected-skill explanations clear when focus or search changes; undoing all
+pending changes clears staged-selection feedback. Installation counts appear
+alongside feedback only when the complete summary fits.
+
+Workflow guides offer Page Up/Page Down when the selected preview overflows its
+allocated space. While entering text, Ctrl+U clears an output path; search does
+not offer that binding.
+
+### Returning to your previous view
+
+Back restores the parent menu's selection. Setup tabs replace the current step
+without adding breadcrumb history. Agent-specific Skills keeps the
+**Manage skills** entry action in its breadcrumb. Adding an agent returns to
+that agent's page after apply; workflow setup returns to its originating guide,
+selected step, and preview position.
+
+Help, review, conflicts, and full errors use one overlay at a time. Closing an
+overlay restores the underlying selection and scroll position. Pending edits
+still require Save, Discard, or Cancel when leaving their editing session.
+
+### Contextual keyboard actions
+
+Keyboard help follows the current view, focus, and editing state. The footer
+prioritizes the focused action, setup progression or Save, Back, and Quit.
+At narrow widths it uses compact labels before omitting secondary actions;
+open `?` while browsing to see all applicable controls.
+
+On a skill category, Enter expands or collapses it and Space selects or
+deselects matching eligible skills. Read-only catalog entries and protected
+helpers offer no mutation shortcut. Attempting Enter on an automatic or required
+helper still explains why it cannot be removed. Bulk actions are omitted when
+helper-retention rules leave nothing to change.
+
+While typing, command characters remain text. F1 opens field-specific Help;
+Esc closes Help and resumes the same field. Enter accepts and Esc restores
+the field; leave the editor before pressing `q` to quit. Path clear is offered
+only when the path contains text. Review keeps `Apply? [y/N]` as its single
+confirmation indicator; Enter returns to editing without applying.

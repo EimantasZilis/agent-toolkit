@@ -197,7 +197,7 @@ func saveFixture(t *testing.T, m model) model {
 		t.Fatal(m.err)
 	}
 	m = finishDialogs(t, m)
-	if m.err != "" || m.busy {
+	if m.err != "" || m.working() {
 		t.Fatalf("apply: %s", m.err)
 	}
 	return m

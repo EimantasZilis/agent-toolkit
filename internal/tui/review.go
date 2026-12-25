@@ -16,7 +16,7 @@ type reviewItem struct {
 }
 
 func (m model) reviewVisible() bool {
-	return m.loaded && len(m.dialogs) > 0 && !m.help && !m.errorReview && !m.conflictReview
+	return m.loaded && m.overlay == reviewOverlay
 }
 
 func (m model) reviewItems() []reviewItem {

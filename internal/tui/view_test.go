@@ -16,7 +16,7 @@ func TestQuitPromptOverlaysScreenAndCancels(t *testing.T) {
 	m.draft.Concise = true
 	before := m.View().Content
 	m, cmd := press(m, "q")
-	if cmd != nil || !m.unsaved {
+	if cmd != nil || m.overlay != unsavedOverlayKind {
 		t.Fatal("quit did not open the unsaved dialog")
 	}
 	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
@@ -37,19 +37,19 @@ func TestQuitPromptOverlaysScreenAndCancels(t *testing.T) {
 	}
 	for _, key := range []string{"down", "pgdown", "enter", "backspace", "n"} {
 		m, cmd = press(m, key)
-		if cmd != nil || !m.unsaved {
+		if cmd != nil || m.overlay != unsavedOverlayKind {
 			t.Fatal("underlying controls handled input while dialog was open")
 		}
 	}
 	m, cmd = press(m, "esc")
-	if cmd != nil || m.unsaved || m.View().Content != before || len(b.calls) != 0 {
+	if cmd != nil || m.overlay == unsavedOverlayKind || m.View().Content != before || len(b.calls) != 0 {
 		t.Fatal("cancel did not restore the unchanged screen without I/O")
 	}
 }
 
 func TestQuitPromptFitsSmallTerminals(t *testing.T) {
 	m, _ := readyModel(t, false)
-	m.unsaved = true
+	m.setOverlayFlag(unsavedOverlayKind, true)
 	for _, size := range [][2]int{{80, 24}, {30, 8}, {12, 6}, {5, 6}, {4, 5}, {1, 1}} {
 		m.width, m.height = size[0], size[1]
 		lines := strings.Split(m.View().Content, "\n")
@@ -66,10 +66,11 @@ func TestQuitPromptFitsSmallTerminals(t *testing.T) {
 
 func TestWorkspaceTabsPreserveDraftAndFocus(t *testing.T) {
 	m, b := readyModel(t, false)
+	m.catalog = selectionCatalog()
 	m.page, m.cursor = 1, 2
 	m.draft.Concise = true
 	m, cmd := press(m, "tab")
-	if cmd != nil || m.page != 1 || m.unsaved {
+	if cmd != nil || m.page != 1 || m.overlay == unsavedOverlayKind {
 		t.Fatal("tab prompted or performed I/O")
 	}
 	m, _ = press(m, "shift+tab")
@@ -93,7 +94,7 @@ func TestWorkspaceFitsAndKeepsActionsVisible(t *testing.T) {
 		m.cursor = len(m.skillRows()) - 1
 		for _, review := range []bool{false, true} {
 			if review {
-				m.dialogs = []dialog{{"Apply the reviewed changes? [y/N]"}}
+				m.setReviewDialogs([]dialog{{"Apply the reviewed changes? [y/N]"}})
 				m.preview.Operations = []operation{{Provider: "codex", Name: "fixture", Action: "install"}}
 			}
 			content := ansi.Strip(m.View().Content)
@@ -202,14 +203,15 @@ func TestSharedPresentationFitsEveryScreen(t *testing.T) {
 				case "setup":
 					m.page, m.wizard = 3, true
 				case "help":
-					m.help = true
+					m.setOverlayFlag(helpOverlay, true)
 				case "review":
-					m.dialogs = []dialog{{"Apply changes? [y/N]"}}
+					m.setReviewDialogs([]dialog{{"Apply changes? [y/N]"}})
 					m.preview.Operations = []operation{{Provider: "codex", Name: "fixture", Action: "install"}}
 				case "conflict":
-					m.conflictReview, m.err = true, "Conflicting path: /tmp/managed-skill"
+					m.err = "Conflicting path: /tmp/managed-skill"
+					m.setOverlayFlag(conflictOverlay, true)
 				case "unsaved":
-					m.unsaved = true
+					m.setOverlayFlag(unsavedOverlayKind, true)
 				case "loading":
 					m.loaded = false
 				}

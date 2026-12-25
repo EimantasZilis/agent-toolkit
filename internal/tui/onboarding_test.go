@@ -97,7 +97,7 @@ func TestFirstInstallationOpensFullHome(t *testing.T) {
 	for _, origin := range []route{homePage, skillsPage, workflowsPage} {
 		m, _ := freshModel(t)
 		m, _ = press(m, "enter")
-		m.setupOrigin = origin
+		m.parents = []navigationFrame{{page: origin, label: "Origin"}}
 		next, _ := m.result(resultMsg{action: "apply", response: response{Desired: settings{Providers: []string{"codex"}}}})
 		m = next.(model)
 		if m.page != homePage || m.wizard || len(m.homeActions()) != 3 || !strings.Contains(m.notice, "Start a new agent session") {
@@ -134,12 +134,12 @@ func TestFreshWorkflowGuidesCannotStartSetup(t *testing.T) {
 				t.Fatal("unavailable setup shortcut visible")
 			}
 		}
-		m.help = true
+		m.setOverlayFlag(helpOverlay, true)
 		help := strings.Join(m.bodyRows(100), "\n")
 		if strings.Contains(help, "sets up skills") || strings.Contains(help, "Workflow setup:") {
 			t.Fatal("help advertises unavailable workflow setup")
 		}
-		m.help = false
+		m.setOverlayFlag(helpOverlay, false)
 		m, _ = press(m, "esc")
 		if m.workflowOpen || m.cursor != index {
 			t.Fatal("guide did not return to workflow list")
