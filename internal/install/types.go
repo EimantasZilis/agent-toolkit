@@ -6,74 +6,33 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/EimantasZilis/agent-toolkit/internal/catalog"
 )
 
-// Settings holds installation preferences. Shared selection fields support legacy callers.
+// Use the same provider order when observing, planning, and applying changes.
+var providerIDs = [...]string{"codex", "claude"}
+
+// Settings holds the enabled providers, their preferences, and shared artifact storage.
 type Settings struct {
-	Documentation                     *bool `json:",omitempty"`
-	ByProvider                        map[string]ProviderSettings
-	Providers, Requested, Retained    []string
-	Output                            string
-	SharedStorage, SeparateByProvider bool
-	OutputProvider                    string
-	Concise, FullTemplate             bool
+	Providers  []string
+	ByProvider map[string]ProviderSettings
+	Output     string
 }
 
-// ProviderSettings holds independent skills and guidance. Output is legacy storage.
+// ProviderSettings holds independent skill and guidance preferences.
 type ProviderSettings struct {
-	Documentation         *bool  `json:",omitempty"`
-	Output                string `json:",omitempty"`
-	Requested, Retained   []string
-	Concise, FullTemplate bool
+	Requested, Retained                  []string
+	Concise, FullTemplate, Documentation bool
 }
 
-// ForProvider returns independent installation preferences for one provider.
-func (s Settings) ForProvider(provider string) Settings {
-	result := s
-	result.ByProvider = nil
-	result.OutputProvider = provider
-	if p, ok := s.ByProvider[provider]; ok {
-		result.Requested, result.Retained = p.Requested, p.Retained
-		result.Concise, result.FullTemplate = p.Concise, p.FullTemplate
-		result.Documentation = p.Documentation
-		if !s.SharedStorage {
-			result.Output = p.Output
-		}
-	}
-	result.Requested = append([]string(nil), result.Requested...)
-	result.Retained = append([]string(nil), result.Retained...)
-	return result
-}
-
-// ProviderPreferences returns the selection stored for one provider.
-func (s Settings) ProviderPreferences(provider string) ProviderSettings {
-	p := s.ForProvider(provider)
-	if s.SharedStorage {
-		p.Output = ""
-	}
-	return ProviderSettings{Documentation: p.Documentation, Requested: p.Requested, Retained: p.Retained, Concise: p.Concise, FullTemplate: p.FullTemplate, Output: p.Output}
-}
-
-// DocumentationEnabled preserves combined guidance preferences when the separate
-// documentation setting has not yet been saved.
-func (s Settings) DocumentationEnabled() bool {
-	if s.Documentation == nil {
-		return s.FullTemplate
-	}
-	return *s.Documentation
-}
-
-// OutputPaths returns the distinct external output locations of enabled providers.
-func (s Settings) OutputPaths() []string {
-	var paths []string
-	for _, id := range s.Providers {
-		if path := s.ForProvider(id).Output; path != "" {
-			paths = append(paths, path)
-		}
-	}
-	return unique(paths)
+// ForProvider returns a copy of a provider's preferences for editing.
+func (s Settings) ForProvider(provider string) ProviderSettings {
+	p := s.ByProvider[provider]
+	p.Requested = slices.Clone(p.Requested)
+	p.Retained = slices.Clone(p.Retained)
+	return p
 }
 
 // Intent identifies a local management action.
@@ -84,8 +43,6 @@ const (
 	Configure Intent = "configure"
 	// Refresh reapplies saved preferences without removing installed skills.
 	Refresh Intent = "refresh"
-	// Migrate converts verified linked skills using unchanged saved preferences.
-	Migrate Intent = "migrate"
 	// Uninstall removes verified managed content and forgets saved state.
 	Uninstall Intent = "uninstall"
 )
@@ -94,7 +51,6 @@ const (
 type Request struct {
 	Intent            Intent
 	Desired           Settings
-	Removed           []string
 	RemovedByProvider map[string][]string
 }
 
@@ -105,8 +61,8 @@ type Operation struct {
 	Reason, Recovery string
 }
 
-// ContentState describes a reviewed file, directory, or legacy resource link.
-// Size and SHA256 describe file bytes (the target bytes for a verified link).
+// ContentState describes a reviewed file or directory.
+// Size and SHA256 describe file bytes.
 type ContentState struct {
 	Type   string
 	Mode   uint32
@@ -143,9 +99,8 @@ type GuidanceStatus struct {
 }
 
 // Status contains saved settings and independently observed installations.
-// Linked reports marker candidates; migration still verifies their full trees.
 type Status struct {
-	Installed, Linked bool
+	Installed         bool
 	Desired           Settings
 	Applied, Observed map[string][]string
 	Guidance          map[string]GuidanceStatus
@@ -158,7 +113,6 @@ type Preview struct {
 	Request               Request
 	Desired               Settings
 	Revision              string
-	Selection             []Selection
 	SelectionByProvider   map[string][]Selection
 	Operations, Conflicts []Operation
 	Changes               []ContentChange

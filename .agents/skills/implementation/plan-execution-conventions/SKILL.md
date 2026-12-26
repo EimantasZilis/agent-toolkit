@@ -7,8 +7,8 @@ description: Interpret phase-indexed plans, select implementation units, validat
 
 Use the planning README as the index and source of truth. Resolve an explicit
 plan path first, then the target repository and current branch's managed
-`ticket-to-plan` output using the installed Markdown artifact discovery policy,
-then legacy `docs/planning/`. Ask the user to choose if multiple plans remain.
+`ticket-to-plan` output using the installed Markdown artifact discovery policy.
+Ask the user to choose if multiple plans remain.
 Do not require the plan's producer skill to be installed.
 
 Read the README before opening the active phase file. A phase is [ ] pending,

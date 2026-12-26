@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -49,46 +47,6 @@ func TestProviderSettingsIsolationAndRefresh(t *testing.T) {
 	applyFor(t, s, previewFor(t, s, Request{Intent: Refresh}))
 }
 
-func TestLegacyPreferencesUpgradeOnApply(t *testing.T) {
-	s := testService(t)
-	legacy := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"commit-message"}, Concise: true, FullTemplate: true}
-	applyFor(t, s, previewFor(t, s, Request{Desired: legacy}))
-	path := filepath.Join(s.Root, "config/settings.env")
-	before, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	status, err := s.Status(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	upgraded := status.Desired
-	upgraded.ByProvider = map[string]ProviderSettings{}
-	for _, id := range legacy.Providers {
-		upgraded.ByProvider[id] = legacy.ProviderPreferences(id)
-	}
-	p := previewFor(t, s, Request{Desired: upgraded})
-	for _, op := range p.Operations {
-		if op.Action != "keep" {
-			t.Fatalf("upgrade changed behavior: %+v", op)
-		}
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || string(data) != string(before) {
-		t.Fatal("preview wrote migration")
-	}
-	status = applyFor(t, s, p)
-	data, err = os.ReadFile(path)
-	if err != nil || !strings.Contains(string(data), "STATE_VERSION=3") {
-		t.Fatal("settings not upgraded", err)
-	}
-	for _, id := range legacy.Providers {
-		if !status.Desired.ForProvider(id).Concise {
-			t.Fatal("lost guidance", id)
-		}
-	}
-}
-
 // A failed multi-provider apply restores both installations and saved profiles.
 func TestProviderSettingsRollbackAndRemoval(t *testing.T) {
 	s := testService(t)
@@ -117,6 +75,7 @@ func TestProviderSettingsRollbackAndRemoval(t *testing.T) {
 	}
 	desired := restored.Desired
 	desired.Providers = []string{"codex"}
+	delete(desired.ByProvider, "claude")
 	plan = previewFor(t, s, Request{Desired: desired})
 	for _, op := range plan.Operations {
 		if op.Provider == "codex" && op.Action != "keep" {

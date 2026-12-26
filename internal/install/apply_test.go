@@ -34,7 +34,13 @@ func TestApplyIsStableAndUninstallPreservesUserContent(t *testing.T) {
 	s := testService(t)
 	_, guide := s.destinations("codex")
 	write(t, guide, "Hello\n")
-	settings := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"ticket-to-plan", "python-standards"}, Concise: true, FullTemplate: true}
+	settings := Settings{
+		Providers: []string{"codex", "claude"},
+		ByProvider: map[string]ProviderSettings{
+			"codex":  {Requested: []string{"ticket-to-plan", "python-standards"}, Concise: true, FullTemplate: true, Documentation: true},
+			"claude": {Requested: []string{"ticket-to-plan", "python-standards"}, Concise: true, FullTemplate: true, Documentation: true},
+		},
+	}
 	request := Request{Intent: Configure, Desired: settings}
 	status := applyFor(t, s, previewFor(t, s, request))
 	if !status.Installed || !contains(status.Observed["codex"], "plan-review") || !contains(status.Observed["claude"], "python-standards") {
@@ -77,7 +83,12 @@ func TestStaleForgedAndUnconfirmedApply(t *testing.T) {
 			if change == "unconfirmed" {
 				intent = Uninstall
 			}
-			p := previewFor(t, s, Request{Intent: intent, Desired: Settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}}})
+			p := previewFor(t, s, Request{Intent: intent, Desired: Settings{
+				Providers: []string{"codex"},
+				ByProvider: map[string]ProviderSettings{
+					"codex": {Requested: []string{"commit-message"}},
+				},
+			}})
 			switch change {
 			case "source":
 				write(t, filepath.Join(s.Root, "internal/new.go"), "changed")
@@ -109,14 +120,21 @@ func TestTransactionRollbackAcrossProvidersAndState(t *testing.T) {
 	for _, point := range []string{"after-provider:codex", "after-provider:claude", "after-settings", "after-inventory"} {
 		t.Run(point, func(t *testing.T) {
 			s := testService(t)
-			base := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"commit-message"}, Concise: true}
+			base := Settings{
+				Providers: []string{"codex", "claude"},
+				ByProvider: map[string]ProviderSettings{
+					"codex":  {Requested: []string{"commit-message"}, Concise: true},
+					"claude": {Requested: []string{"commit-message"}, Concise: true},
+				},
+			}
 			applyFor(t, s, previewFor(t, s, Request{Intent: Configure, Desired: base}))
 			before, err := s.revision()
 			if err != nil {
 				t.Fatal(err)
 			}
-			base.Requested = []string{"python-standards"}
-			base.FullTemplate = true
+			for _, id := range base.Providers {
+				base.ByProvider[id] = ProviderSettings{Requested: []string{"python-standards"}, Concise: true, FullTemplate: true}
+			}
 			base.Output = filepath.Join(t.TempDir(), "new output/deep")
 			p := previewFor(t, s, Request{Intent: Configure, Desired: base})
 			s.fail = func(at string) error {
@@ -147,7 +165,13 @@ func TestTransactionRollbackAcrossProvidersAndState(t *testing.T) {
 
 func TestCancellationRollsBack(t *testing.T) {
 	s := testService(t)
-	p := previewFor(t, s, Request{Intent: Configure, Desired: Settings{Providers: []string{"codex", "claude"}, Requested: []string{"commit-message"}}})
+	p := previewFor(t, s, Request{Intent: Configure, Desired: Settings{
+		Providers: []string{"codex", "claude"},
+		ByProvider: map[string]ProviderSettings{
+			"codex":  {Requested: []string{"commit-message"}},
+			"claude": {Requested: []string{"commit-message"}},
+		},
+	}})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s.fail = func(at string) error {
@@ -167,7 +191,12 @@ func TestCancellationRollsBack(t *testing.T) {
 
 func TestConcurrentApplyLocksBeforeMutation(t *testing.T) {
 	s := testService(t)
-	p := previewFor(t, s, Request{Intent: Configure, Desired: Settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}}})
+	p := previewFor(t, s, Request{Intent: Configure, Desired: Settings{
+		Providers: []string{"codex"},
+		ByProvider: map[string]ProviderSettings{
+			"codex": {Requested: []string{"commit-message"}},
+		},
+	}})
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	s.fail = func(at string) error {
 		if at == "after-provider:codex" {
@@ -218,7 +247,13 @@ func recoveryRoot(t *testing.T, err error) string {
 func TestPopulatedOutputIsPreservedOnRollback(t *testing.T) {
 	s := testService(t)
 	output := filepath.Join(t.TempDir(), "output")
-	p := previewFor(t, s, Request{Intent: Configure, Desired: Settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}, Output: output}})
+	p := previewFor(t, s, Request{Intent: Configure, Desired: Settings{
+		Providers: []string{"codex"},
+		Output:    output,
+		ByProvider: map[string]ProviderSettings{
+			"codex": {Requested: []string{"commit-message"}},
+		},
+	}})
 	s.fail = func(at string) error {
 		if at == "after-provider:codex" {
 			if err := os.WriteFile(filepath.Join(output, "user-artifact"), []byte("keep"), 0644); err != nil {
@@ -237,13 +272,18 @@ func TestPopulatedOutputIsPreservedOnRollback(t *testing.T) {
 
 func TestFailedRecoveryRetainsOriginalBackups(t *testing.T) {
 	s := testService(t)
-	settings := Settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}}
+	settings := Settings{
+		Providers: []string{"codex"},
+		ByProvider: map[string]ProviderSettings{
+			"codex": {Requested: []string{"commit-message"}},
+		},
+	}
 	applyFor(t, s, previewFor(t, s, Request{Intent: Configure, Desired: settings}))
 	before, err := os.ReadFile(filepath.Join(s.Root, "config/settings.env"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings.Requested = []string{"pr-comment"}
+	settings.ByProvider["codex"] = ProviderSettings{Requested: []string{"pr-comment"}}
 	p := previewFor(t, s, Request{Intent: Configure, Desired: settings})
 	s.fail = func(at string) error {
 		if at == "after-settings" || at == "rollback:"+filepath.Join(s.Root, "config/settings.env") {
@@ -256,17 +296,5 @@ func TestFailedRecoveryRetainsOriginalBackups(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(root, "0"))
 	if err != nil || string(data) != string(before) {
 		t.Fatalf("lost original settings backup: %s %v", data, err)
-	}
-}
-
-func TestStateEncodingPreservesVersionOneRows(t *testing.T) {
-	data, err := inventoryBytes([]byte("settings"), map[string][]string{"codex": {"one", "two"}, "claude": {}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range []string{`  "schema_version": 1,`, `    "codex": ["one", "two"]`, `    "claude": []`} {
-		if !strings.Contains(string(data), row) {
-			t.Fatalf("version 1 row missing %q: %s", row, data)
-		}
 	}
 }

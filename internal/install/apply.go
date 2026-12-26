@@ -20,7 +20,7 @@ func (s *Service) Apply(ctx context.Context, p Preview, confirmed Confirmations)
 		return Status{}, problem("invalid_preview", "", "request an unchanged preview before applying")
 	}
 	if len(p.Conflicts) > 0 {
-		return Status{}, problem("ownership_conflict", p.Conflicts[0].Path, "resolve conflicts before applying; legacy linked installations require a separate migration")
+		return Status{}, problem("ownership_conflict", p.Conflicts[0].Path, "resolve conflicts before applying")
 	}
 	if p.Confirmation && !confirmed.Removals {
 		return Status{}, problem("confirmation_required", "", "confirm removals")
@@ -70,17 +70,15 @@ func (s *Service) Apply(ctx context.Context, p Preview, confirmed Confirmations)
 		}
 	}
 	if confirmed.CreateOutput {
-		paths := p.Desired.OutputPaths()
-		if len(paths) == 0 {
+		if p.Desired.Output == "" {
 			return Status{}, problem("invalid_settings", "", "directory creation requires an output path")
 		}
-		for _, path := range paths {
-			if err := tx.mkdir(path); err != nil {
-				return Status{}, err
-			}
+		if err := tx.mkdir(p.Desired.Output); err != nil {
+			return Status{}, err
 		}
+
 	}
-	for _, provider := range []string{"codex", "claude"} {
+	for _, provider := range providerIDs {
 		for _, op := range p.Operations {
 			if err := ctx.Err(); err != nil {
 				return Status{}, err
@@ -100,7 +98,7 @@ func (s *Service) Apply(ctx context.Context, p Preview, confirmed Confirmations)
 		return Status{}, err
 	}
 	applied := map[string][]string{}
-	for _, provider := range []string{"codex", "claude"} {
+	for _, provider := range providerIDs {
 		names, err := s.observed(provider)
 		if err != nil {
 			return Status{}, err
@@ -119,7 +117,7 @@ func (s *Service) Apply(ctx context.Context, p Preview, confirmed Confirmations)
 		}
 	} else {
 		settings := settingsBytes(p.Desired)
-		inv, err := inventoryBytes(settings, applied, p.Source)
+		inv, err := inventoryBytes(applied, p.Source)
 		if err != nil {
 			return Status{}, err
 		}
@@ -164,19 +162,8 @@ func (s *Service) applyOperation(tx *transaction, p Preview, op Operation) error
 	if strings.Contains(op.Action, "guidance") {
 		return s.applyGuidance(tx, p, op)
 	}
-	if op.Action == "convert" {
-		if p.Request.Intent != Migrate {
-			return problem("invalid_operation", op.Path, "conversion requires explicit migration")
-		}
-		c, err := s.Catalog()
-		if err != nil {
-			return err
-		}
-		if err := s.validateLegacy(c, op.Provider, op.Name); err != nil {
-			return err
-		}
-	} else if exists(op.Path) && !s.safeCopied(op.Path) {
-		return problem("ownership_conflict", op.Path, "copied ownership changed; linked installations require a separate migration")
+	if exists(op.Path) && !s.safeCopied(op.Path) {
+		return problem("ownership_conflict", op.Path, "copied ownership changed")
 	}
 	if err := tx.backup(op.Path); err != nil {
 		return err
@@ -187,7 +174,7 @@ func (s *Service) applyOperation(tx *transaction, p Preview, op Operation) error
 	if op.Action == "remove" {
 		return nil
 	}
-	if op.Action != "install" && op.Action != "update" && op.Action != "convert" {
+	if op.Action != "install" && op.Action != "update" {
 		return problem("invalid_operation", op.Path, op.Action)
 	}
 	if err := os.Mkdir(op.Path, 0755); err != nil {

@@ -8,7 +8,7 @@ description: Review a phase-indexed implementation plan for vague scope, missing
 Read the planning README and every listed phase file. Resolve an explicitly
 supplied plan path first; otherwise search the current branch's managed
 `ticket-to-plan` output directory, requiring the user to choose if multiple
-plans exist, then fall back to legacy `docs/planning/`. Do not implement code.
+plans exist. Do not implement code.
 
 This is a static plan review. Validation commands in the plan describe future
 implementation checks; do not execute them to approve the plan. Run a check

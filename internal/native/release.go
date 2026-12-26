@@ -1,14 +1,12 @@
 package native
 
 import (
-	"archive/zip"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/EimantasZilis/agent-toolkit/internal/catalog"
 	"github.com/EimantasZilis/agent-toolkit/internal/render"
@@ -226,89 +224,4 @@ func manifest(name, version, provider string) map[string]any {
 		m["interface"] = map[string]any{"displayName": display, "shortDescription": "Portable engineering skills", "longDescription": description, "developerName": publisher, "category": "Developer Tools", "capabilities": []string{}}
 	}
 	return m
-}
-
-func marketplacePath(provider string) string {
-	if provider == "claude" {
-		return ".claude-plugin/marketplace.json"
-	}
-	return ".agents/plugins/marketplace.json"
-}
-
-func writeMarketplace(root, provider string, selections []string, bundles map[string][]string, combined bool) error {
-	entries := []map[string]any{}
-	for _, selection := range selections {
-		name := packageName(selection, bundles)
-		path := "./plugins/" + name
-		if combined {
-			path = "./" + provider + "/plugins/" + name
-		}
-		e := map[string]any{"name": name, "source": path}
-		if provider == "codex" {
-			e["source"] = map[string]string{"source": "local", "path": path}
-			e["policy"] = map[string]string{"installation": "AVAILABLE", "authentication": "ON_INSTALL"}
-			e["category"] = "Developer Tools"
-		}
-		entries = append(entries, e)
-	}
-	m := map[string]any{"name": "agent-toolkit", "plugins": entries}
-	if provider == "claude" {
-		m["owner"] = map[string]string{"name": publisher}
-	} else {
-		m["interface"] = map[string]string{"displayName": "agent-toolkit"}
-	}
-	if !combined {
-		root = filepath.Join(root, provider)
-	}
-	return writeJSON(filepath.Join(root, marketplacePath(provider)), m)
-}
-
-func writeArchive(pkg, archive string) (err error) {
-	if err = os.MkdirAll(filepath.Dir(archive), 0755); err != nil {
-		return err
-	}
-	f, err := os.Create(archive)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if closeErr := f.Close(); err == nil {
-			err = closeErr
-		}
-	}()
-	w := zip.NewWriter(f)
-	err = filepath.WalkDir(pkg, func(path string, e fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if e.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(pkg, path)
-		if err != nil {
-			return err
-		}
-		info, err := e.Info()
-		if err != nil {
-			return err
-		}
-		h := &zip.FileHeader{Name: filepath.ToSlash(rel), Method: zip.Deflate}
-		h.SetModTime(time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC))
-		h.SetMode(mode(info))
-		out, err := w.CreateHeader(h)
-		if err != nil {
-			return err
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		_, err = out.Write(data)
-		return err
-	})
-	closeErr := w.Close()
-	if err != nil {
-		return err
-	}
-	return closeErr
 }

@@ -23,7 +23,13 @@ func reviewEntry(t *testing.T, p Preview, provider, name, rel string) ContentCha
 
 func TestContentReviewFreshRefreshAndRemoval(t *testing.T) {
 	s := copiedService(t)
-	settings := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"python-standards"}, FullTemplate: true}
+	settings := Settings{
+		Providers: []string{"codex", "claude"},
+		ByProvider: map[string]ProviderSettings{
+			"codex":  {Requested: []string{"python-standards"}, FullTemplate: true, Documentation: true},
+			"claude": {Requested: []string{"python-standards"}, FullTemplate: true, Documentation: true},
+		},
+	}
 	source := filepath.Join(s.Root, ".agents/skills/coding/python-standards")
 	write(t, filepath.Join(source, "scripts/mode.sh"), "#!/bin/sh\nexit 0\n")
 	write(t, filepath.Join(source, "references/deleted.txt"), "remove me\n")
@@ -148,6 +154,7 @@ func TestContentReviewFreshRefreshAndRemoval(t *testing.T) {
 	}
 	// Configure provider removal exposes every removed payload; Uninstall does too.
 	settings.Providers = []string{"codex"}
+	delete(settings.ByProvider, "claude")
 	removed := previewFor(t, s, Request{Desired: settings})
 	for _, change := range removed.Changes {
 		if change.Provider != "claude" || change.Kind != "removed" {
@@ -170,7 +177,12 @@ func TestReviewDetailsAreSealed(t *testing.T) {
 	for _, field := range []string{"path", "mode", "text", "binary", "truncation", "collection"} {
 		t.Run(field, func(t *testing.T) {
 			s := copiedService(t)
-			p := previewFor(t, s, Request{Desired: Settings{Providers: []string{"codex"}, Requested: []string{"python-standards"}}})
+			p := previewFor(t, s, Request{Desired: Settings{
+				Providers: []string{"codex"},
+				ByProvider: map[string]ProviderSettings{
+					"codex": {Requested: []string{"python-standards"}},
+				},
+			}})
 			switch field {
 			case "path":
 				p.Changes[0].Path += "forged"
@@ -198,39 +210,6 @@ func TestReviewDetailsAreSealed(t *testing.T) {
 	}
 }
 
-func TestLegacyContentReview(t *testing.T) {
-	s, _ := migrationFixture(t)
-	source := filepath.Join(s.Root, ".agents/skills/coding/python-standards/SKILL.md")
-	data, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, source, string(data)+"\nChanged rendered manifest\n")
-	before := installationSnapshot(t, s)
-	p := previewFor(t, s, Request{Intent: Migrate})
-	for _, provider := range []string{"codex", "claude"} {
-		link := reviewEntry(t, p, provider, "python-standards", "scripts/nested/run.sh")
-		if link.Kind != "converted" || link.Before.Type != "symlink" || link.After.Type != "file" || link.After.Mode != 0755 || link.Before.SHA256 != link.After.SHA256 {
-			t.Fatalf("link conversion: %+v", link)
-		}
-		manifest := reviewEntry(t, p, provider, "python-standards", "SKILL.md")
-		if !strings.Contains(strings.Join(manifest.Lines, "\n"), "+ Changed rendered manifest") {
-			t.Fatalf("manifest review: %+v", manifest)
-		}
-		empty := reviewEntry(t, p, provider, "python-standards", "empty")
-		if empty.After.Type != "directory" || empty.Kind != "added" {
-			t.Fatal("missing new copied directory")
-		}
-	}
-	adapter := reviewEntry(t, p, "codex", "python-standards", "agents/openai.yaml")
-	if adapter.Kind != "converted" {
-		t.Fatal("adapter conversion missing")
-	}
-	if installationSnapshot(t, s) != before {
-		t.Fatal("legacy review wrote files")
-	}
-}
-
 func TestTextReviewBounds(t *testing.T) {
 	lines, truncated := textChanges("same\nold\nend\n", "same\nnew\nend\n")
 	if truncated || !reflect.DeepEqual(lines, []string{"- old", "+ new"}) {
@@ -246,7 +225,13 @@ func TestContentReviewTypeReplacementsAndOrdering(t *testing.T) {
 	s := copiedService(t)
 	source := filepath.Join(s.Root, ".agents/skills/coding/python-standards")
 	write(t, filepath.Join(source, "replace/child"), "old\n")
-	settings := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"python-standards"}}
+	settings := Settings{
+		Providers: []string{"codex", "claude"},
+		ByProvider: map[string]ProviderSettings{
+			"codex":  {Requested: []string{"python-standards"}},
+			"claude": {Requested: []string{"python-standards"}},
+		},
+	}
 	applyFor(t, s, previewFor(t, s, Request{Desired: settings}))
 	remove(t, filepath.Join(source, "replace/child"))
 	remove(t, filepath.Join(source, "replace"))
@@ -281,10 +266,19 @@ func TestContentReviewTypeReplacementsAndOrdering(t *testing.T) {
 
 func TestManagedGuidanceReviewPreferences(t *testing.T) {
 	s := copiedService(t)
-	initial := Settings{Providers: []string{"codex", "claude"}, Concise: true}
+	initial := Settings{
+		Providers: []string{"codex", "claude"},
+		ByProvider: map[string]ProviderSettings{
+			"codex":  {Concise: true},
+			"claude": {Concise: true},
+		},
+	}
 	applyFor(t, s, previewFor(t, s, Request{Desired: initial}))
 	desired := initial
-	desired.FullTemplate = true
+	desired.ByProvider = map[string]ProviderSettings{}
+	for _, id := range desired.Providers {
+		desired.ByProvider[id] = ProviderSettings{Concise: true, FullTemplate: true, Documentation: true}
+	}
 	desired.Output = filepath.Join(s.Root, "markdown output")
 	p := previewFor(t, s, Request{Desired: desired})
 	for _, provider := range desired.Providers {
@@ -293,4 +287,14 @@ func TestManagedGuidanceReviewPreferences(t *testing.T) {
 			t.Fatalf("missing managed template/output diff: %+v", change)
 		}
 	}
+}
+func installationSnapshot(t *testing.T, s *Service) string {
+	t.Helper()
+	var result strings.Builder
+	for _, path := range []string{s.Root, s.Homes.Agents, s.Homes.Codex, s.Homes.Claude} {
+		if err := fingerprint(path, &result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return result.String()
 }

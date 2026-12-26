@@ -36,6 +36,10 @@ To catch those risks during both implementation and review,
 which code owns each rule, what state changes, how failures reach callers,
 and whether tests cover observable outcomes.
 
+Implementation mode edits and verifies the requested change. Review mode
+defaults to static inspection and reports findings. Both modes load focused
+guidance when the task involves code ownership or a directory reorganization.
+
 For example, an invoice preview and checkout must agree on the discount.
 Calculating it in one place keeps the two totals consistent when the policy
 changes. A refund uses the discount recorded at purchase. Recalculating it

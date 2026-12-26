@@ -70,8 +70,8 @@ Validate selective and full-catalog installation for both providers with `make v
 ## Markdown artifact outputs
 
 Skills that write Markdown must follow the installed output-location policy.
-When no path is supplied, write beneath the current repository's branch and
-skill directory in repo-local mode, or beneath the configured
+When no path is supplied, write beneath the current repository's skill and
+branch directory in repo-local mode, or beneath the configured
 `<output-root>/<repo>/<skill>/<branch>/` hierarchy in external mode. Explicit
 user-provided paths always win. Keep all files from one invocation beneath the
 skill directory, avoid overwriting existing artifacts, and report the exact
@@ -161,6 +161,13 @@ installation; follow the [build](docs/maintenance/build-native.md) and
 
 ## TUI presentation
 
+The terminal entry point lives in `internal/tui/run.go`. Within
+`internal/tui/internal/`, `app` dispatches Bubble Tea events and installation
+commands, `screen` renders pages and computes available controls, and `session`
+owns editable preferences and navigation state. Place component tests beside
+their package. Cross-screen behavior is tested by feature in `internal/tui/tests/`.
+
+
 Render the app title and exactly one breadcrumb trail together on one shared
 header row: `agent-toolkit: <breadcrumbs>`. Do not add separate title or
 breadcrumb rows. Separate this header from page content with a thin, muted
@@ -194,8 +201,9 @@ as selection changes. Use thin, muted dividers. Keep
 prose, previews, example prompts, errors, and confirmation dialogs in their
 appropriate layouts.
 
-Use bold `value` text for menu labels, `selected` for the focused label, and
-regular-weight `muted` text for the description column. At narrow widths, stack
+Use bold `value` text for menu labels and `selected` for the focused label.
+Workflow step tables show step labels and display descriptions in the preview.
+Use regular-weight `muted` text for description columns. At narrow widths, stack
 each record and indent its description two spaces beyond the label. Preserve
 indentation and styling across wrapping. Escape source text before styling;
 wrap full labels and descriptions without clipping. Verify column alignment,

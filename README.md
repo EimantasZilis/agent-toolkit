@@ -76,7 +76,7 @@ result, or [browse examples by task](EXAMPLES.md).
 - **Coding standards:** every language raises questions like where a business
   rule belongs, how failures reach callers, and which behavior tests should
   cover. [generic-coding-standards](docs/usage/workflows.md#coding-standards-in-practice)
-  applies the same checks during implementation and review. Packs for Python,
+  applies shared standards during implementation and review. Packs for Python,
   JavaScript, TypeScript, Go, Ruby/Rails, and Bash add language and framework
   conventions.
 - **Planning:** feasibility checks, tickets, and implementation plans.
@@ -87,7 +87,7 @@ result, or [browse examples by task](EXAMPLES.md).
 
 | Category | Pack | Purpose |
 | --- | --- | --- |
-| coding | [generic-coding-standards](.agents/skills/coding/generic-coding-standards/SKILL.md) | Write and review code across languages. Scale investigation and verification to risk. Check readability, duplicated rules, responsibilities, state changes, failure handling, and tests. |
+| coding | [generic-coding-standards](.agents/skills/coding/generic-coding-standards/SKILL.md) | Apply shared coding standards in implementation or review mode. Load focused guidance for code ownership and directory reorganizations when relevant. |
 | coding | [bash-standards](.agents/skills/coding/bash-standards/SKILL.md) | Routed Bash engineering guidance. |
 | coding | [define-coding-standards](.agents/skills/coding/define-coding-standards/SKILL.md) | Build a language standards pack. |
 | coding | [golang-standards](.agents/skills/coding/golang-standards/SKILL.md) | Routed Go engineering guidance. |

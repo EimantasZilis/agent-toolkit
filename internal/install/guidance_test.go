@@ -12,11 +12,17 @@ func TestIndependentDocumentationSettings(t *testing.T) {
 	for _, coding := range []bool{false, true} {
 		for _, documentation := range []bool{false, true} {
 			s := testService(t)
-			desired := Settings{Providers: []string{"codex", "claude"}, FullTemplate: coding, Documentation: &documentation}
+			desired := Settings{
+				Providers: []string{"codex", "claude"},
+				ByProvider: map[string]ProviderSettings{
+					"codex":  {FullTemplate: coding, Documentation: documentation},
+					"claude": {FullTemplate: coding, Documentation: documentation},
+				},
+			}
 			status := applyFor(t, s, previewFor(t, s, Request{Desired: desired}))
 			status = applyFor(t, s, previewFor(t, s, Request{Intent: Refresh}))
 			for _, id := range desired.Providers {
-				if status.Guidance[id].FullTemplate != coding || status.Guidance[id].Documentation != documentation || status.Desired.ForProvider(id).DocumentationEnabled() != documentation {
+				if status.Guidance[id].FullTemplate != coding || status.Guidance[id].Documentation != documentation || status.Desired.ForProvider(id).Documentation != documentation {
 					t.Fatalf("independent settings lost: %+v", status)
 				}
 			}
@@ -26,7 +32,13 @@ func TestIndependentDocumentationSettings(t *testing.T) {
 
 func TestGuidanceReferencesPersistentSettings(t *testing.T) {
 	s := testService(t)
-	desired := Settings{Providers: []string{"codex", "claude"}, FullTemplate: true, Concise: true, SharedStorage: true}
+	desired := Settings{
+		Providers: []string{"codex", "claude"},
+		ByProvider: map[string]ProviderSettings{
+			"codex":  {FullTemplate: true, Documentation: true, Concise: true},
+			"claude": {FullTemplate: true, Documentation: true, Concise: true},
+		},
+	}
 	p := previewFor(t, s, Request{Desired: desired})
 	applyFor(t, s, p)
 
@@ -85,14 +97,20 @@ func TestGlobalSettingsWithoutPublicSkills(t *testing.T) {
 		for _, concise := range []bool{false, true} {
 			for _, coding := range []bool{false, true} {
 				s := testService(t)
-				desired := Settings{Providers: []string{"codex", "claude"}, SharedStorage: true, SeparateByProvider: true, Concise: concise, FullTemplate: coding}
+				desired := Settings{
+					Providers: []string{"codex", "claude"},
+					ByProvider: map[string]ProviderSettings{
+						"codex":  {Concise: concise, FullTemplate: coding},
+						"claude": {Concise: concise, FullTemplate: coding},
+					},
+				}
 				if external {
 					desired.Output = filepath.Join(s.Root, "outputs")
 				}
 				status := applyFor(t, s, previewFor(t, s, Request{Desired: desired}))
 				for _, id := range desired.Providers {
 					guide := status.Guidance[id]
-					if !guide.Output || guide.Concise != concise || guide.FullTemplate != coding || !strings.HasSuffix(guide.Location, "/<skill-name>/<branch-slug>/"+id+"/") {
+					if !guide.Output || guide.Concise != concise || guide.FullTemplate != coding || !strings.HasSuffix(guide.Location, "/<skill-name>/<branch-slug>/") {
 						t.Fatalf("wrong effective settings: %+v", guide)
 					}
 					wantSkills := 0
@@ -114,7 +132,12 @@ func TestMissingGlobalModuleFailsPreview(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := testService(t)
 			remove(t, filepath.Join(s.Root, ".agents/global", name))
-			_, err := s.Preview(context.Background(), Request{Desired: Settings{Providers: []string{"codex"}, FullTemplate: true}})
+			_, err := s.Preview(context.Background(), Request{Desired: Settings{
+				Providers: []string{"codex"},
+				ByProvider: map[string]ProviderSettings{
+					"codex": {FullTemplate: true, Documentation: true},
+				},
+			}})
 			if err == nil || !strings.Contains(err.Error(), name) {
 				t.Fatal("missing global module did not fail preview clearly", err)
 			}
@@ -129,16 +152,17 @@ func TestGuidanceSelectedReferences(t *testing.T) {
 	s := testService(t)
 	for _, tc := range []struct {
 		name     string
-		settings Settings
+		settings ProviderSettings
+		output   string
 		files    []string
 	}{
-		{"storage only", Settings{}, []string{"markdown-output.md"}},
-		{"concise", Settings{Concise: true}, []string{"markdown-output.md", "concise-output/SKILL.md"}},
-		{"storage", Settings{Output: "/tmp/artifacts"}, []string{"markdown-output.md"}},
-		{"general", Settings{FullTemplate: true}, []string{"instructions.md", "documentation.md", "markdown-output.md"}},
+		{"storage only", ProviderSettings{}, "", []string{"markdown-output.md"}},
+		{"concise", ProviderSettings{Concise: true}, "", []string{"markdown-output.md", "concise-output/SKILL.md"}},
+		{"storage", ProviderSettings{}, "/tmp/artifacts", []string{"markdown-output.md"}},
+		{"general", ProviderSettings{FullTemplate: true, Documentation: true}, "", []string{"instructions.md", "documentation.md", "markdown-output.md"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			block, err := s.guidanceBlockFrom(s.Root, "codex", tc.settings)
+			block, err := s.guidanceBlockFrom(s.Root, "codex", tc.settings, tc.output)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -156,34 +180,7 @@ func TestGuidanceSelectedReferences(t *testing.T) {
 		})
 	}
 	remove(t, filepath.Join(s.Root, ".agents/skills/productivity/concise-output/SKILL.md"))
-	if _, err := s.guidanceBlockFrom(s.Root, "codex", Settings{Concise: true}); err == nil {
+	if _, err := s.guidanceBlockFrom(s.Root, "codex", ProviderSettings{Concise: true}, ""); err == nil {
 		t.Fatal("missing selected setting accepted")
-	}
-}
-
-func TestRefreshReplacesInlineGuidanceWithReferences(t *testing.T) {
-	s := testService(t)
-	desired := Settings{Providers: []string{"codex", "claude"}, FullTemplate: true, Concise: true}
-	applyFor(t, s, previewFor(t, s, Request{Desired: desired}))
-	legacy := blockStart + "\n" + notice + "\n# agent-toolkit guidance\n## Documentation\nOld inline policy\n" + conciseStart + "\nOld concise policy\n" + conciseEnd + "\n" + blockEnd + "\n"
-	for _, id := range desired.Providers {
-		_, path := s.destinations(id)
-		write(t, path, "User guidance\n"+legacy)
-		write(t, filepath.Join(filepath.Dir(path), markerName), s.Root+"\nGUIDANCE_BLOCK "+digest([]byte(legacy))+"\n")
-	}
-	p := previewFor(t, s, Request{Intent: Refresh})
-	for _, id := range desired.Providers {
-		change := reviewEntry(t, p, id, "guidance", ".md")
-		if change.Kind != "modified" {
-			t.Fatal("inline guidance upgrade missing", change)
-		}
-	}
-	applyFor(t, s, p)
-	for _, id := range desired.Providers {
-		_, path := s.destinations(id)
-		data, err := os.ReadFile(path)
-		if err != nil || !strings.HasPrefix(string(data), "User guidance\n") || strings.Contains(string(data), "Old inline policy") || !strings.Contains(string(data), "[Coding guidance](") {
-			t.Fatalf("upgrade lost user content or retained inline settings: %s %v", data, err)
-		}
 	}
 }

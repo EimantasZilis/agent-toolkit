@@ -27,6 +27,23 @@ func chmod(t *testing.T, path string, mode os.FileMode) {
 	}
 }
 
+func setSpecialMode(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chmod(t, path, info.Mode().Perm()|mode)
+
+	info, err = os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&mode == 0 {
+		t.Skipf("filesystem did not retain mode %v on %s", mode, path)
+	}
+}
+
 func remove(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Remove(path); err != nil {
@@ -70,7 +87,13 @@ func TestCopiedDevelopmentWorkingTreeAndIndependence(t *testing.T) {
 			reference := filepath.Join(source, "references/nested dir/start.md")
 			write(t, reference, "# Run\n[helper](../../scripts/fixture.sh) [selected](../../../../review/review-branch/SKILL.md#review) [optional](../../../../productivity/pr-comment/SKILL.md)\n")
 			write(t, filepath.Join(source, "references/untracked.txt"), "untracked current bytes")
-			settings := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"python-standards", "review-branch"}}
+			settings := Settings{
+				Providers: []string{"codex", "claude"},
+				ByProvider: map[string]ProviderSettings{
+					"codex":  {Requested: []string{"python-standards", "review-branch"}},
+					"claude": {Requested: []string{"python-standards", "review-branch"}},
+				},
+			}
 			p := previewFor(t, s, Request{Intent: Configure, Desired: settings})
 			applyFor(t, s, p)
 			before := map[string]string{}
@@ -92,7 +115,7 @@ func TestCopiedDevelopmentWorkingTreeAndIndependence(t *testing.T) {
 			}
 			var inv inventory
 			invData, err := os.ReadFile(filepath.Join(s.Root, "config/inventory.json"))
-			if err != nil || json.Unmarshal(invData, &inv) != nil || inv.Source == nil || *inv.Source != p.Source || inv.Version != 2 {
+			if err != nil || json.Unmarshal(invData, &inv) != nil || inv.Source != p.Source || inv.Version != inventoryVersion {
 				t.Fatalf("missing persisted provenance: %s %v", invData, err)
 			}
 			write(t, manifest, string(data)+"\nFurther dirty instructions\n")
@@ -174,13 +197,18 @@ func TestCopiedDevelopmentWorkingTreeAndIndependence(t *testing.T) {
 
 func TestCopiedConflictsPreserveContent(t *testing.T) {
 	for _, provider := range []string{"codex", "claude"} {
-		for _, change := range []string{"manifest", "resource", "mode", "missing", "extra-file", "extra-directory", "symlink", "record", "record-escape", "adapter"} {
+		for _, change := range []string{"manifest", "resource", "mode", "missing", "extra-file", "extra-directory", "symlink", "record", "linked-marker", "record-escape", "adapter"} {
 			if provider == "claude" && change == "adapter" {
 				continue
 			}
 			t.Run(provider+"/"+change, func(t *testing.T) {
 				s := copiedService(t)
-				settings := Settings{Providers: []string{provider}, Requested: []string{"python-standards"}}
+				settings := Settings{
+					Providers: []string{provider},
+					ByProvider: map[string]ProviderSettings{
+						provider: {Requested: []string{"python-standards"}},
+					},
+				}
 				applyFor(t, s, previewFor(t, s, Request{Desired: settings}))
 				root, _ := s.destinations(provider)
 				path := filepath.Join(root, "python-standards")
@@ -213,6 +241,12 @@ func TestCopiedConflictsPreserveContent(t *testing.T) {
 					}
 				case "record":
 					write(t, filepath.Join(path, markerName), `{"schema_version":99}`)
+				case "linked-marker":
+					manifest, err := os.ReadFile(filepath.Join(path, "SKILL.md"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					write(t, filepath.Join(path, markerName), s.Root+"\nSKILL.md "+digest(manifest)+"\n")
 				case "record-escape":
 					record, ok := s.copiedRecord(path)
 					if !ok {
@@ -253,10 +287,16 @@ func TestCopiedConflictsPreserveContent(t *testing.T) {
 }
 
 func TestCopiedSourceSafetyAndStaleness(t *testing.T) {
-	for _, change := range []string{"symlink", "fifo", "privileged-mode", "adapter-collision", "source-bytes", "source-mode", "destination-mode", "during-payload"} {
+	for _, change := range []string{"symlink", "fifo", "setuid-mode", "sticky-mode", "adapter-collision", "source-bytes", "source-mode", "destination-mode", "during-payload"} {
 		t.Run(change, func(t *testing.T) {
 			s := copiedService(t)
-			settings := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"python-standards"}}
+			settings := Settings{
+				Providers: []string{"codex", "claude"},
+				ByProvider: map[string]ProviderSettings{
+					"codex":  {Requested: []string{"python-standards"}},
+					"claude": {Requested: []string{"python-standards"}},
+				},
+			}
 			applyFor(t, s, previewFor(t, s, Request{Desired: settings}))
 			p := previewFor(t, s, Request{Intent: Refresh})
 			source := filepath.Join(s.Root, ".agents/skills/coding/python-standards")
@@ -269,8 +309,10 @@ func TestCopiedSourceSafetyAndStaleness(t *testing.T) {
 				if err := unix.Mkfifo(filepath.Join(source, "pipe"), 0600); err != nil {
 					t.Fatal(err)
 				}
-			case "privileged-mode":
-				chmod(t, filepath.Join(source, "scripts/check_function_size.py"), os.ModeSetuid|0755)
+			case "setuid-mode":
+				setSpecialMode(t, filepath.Join(source, "scripts/check_function_size.py"), os.ModeSetuid)
+			case "sticky-mode":
+				setSpecialMode(t, filepath.Join(source, "scripts/check_function_size.py"), os.ModeSticky)
 			case "adapter-collision":
 				write(t, filepath.Join(source, "agents/openai.yaml"), "collision")
 			case "source-bytes":
@@ -288,7 +330,7 @@ func TestCopiedSourceSafetyAndStaleness(t *testing.T) {
 					return nil
 				}
 			}
-			if change == "symlink" || change == "fifo" || change == "privileged-mode" || change == "adapter-collision" || change == "during-payload" {
+			if change == "symlink" || change == "fifo" || change == "setuid-mode" || change == "sticky-mode" || change == "adapter-collision" || change == "during-payload" {
 				if _, err := s.Preview(context.Background(), Request{Intent: Refresh}); err == nil {
 					t.Fatal("unsafe or racing source accepted")
 				}
@@ -325,38 +367,6 @@ func TestCopiedSourceSafetyAndStaleness(t *testing.T) {
 	}
 }
 
-func TestCopiedLegacyRecognitionWithoutConversion(t *testing.T) {
-	for _, provider := range []string{"codex", "claude"} {
-		t.Run(provider, func(t *testing.T) {
-			s := copiedService(t)
-			settings := Settings{Providers: []string{provider}, Requested: []string{"python-standards"}, FullTemplate: true}
-			installedFixture(t, s, provider, "python-standards", settings, settings.Requested)
-			saveFixture(t, s, settings, map[string][]string{"codex": {}, "claude": {}, provider: {"python-standards"}})
-			status, err := s.Status(context.Background())
-			if err != nil || !contains(status.Observed[provider], "python-standards") {
-				t.Fatalf("legacy not recognized: %+v %v", status, err)
-			}
-			before, err := s.revision()
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, intent := range []Intent{Configure, Refresh, Uninstall} {
-				p, err := s.Preview(context.Background(), Request{Intent: intent, Desired: settings})
-				if err != nil || len(p.Conflicts) == 0 {
-					t.Fatalf("legacy mutation allowed: %s %v", intent, err)
-				}
-				if _, err := s.Apply(context.Background(), p, Confirmations{Removals: true}); err == nil {
-					t.Fatal("converted legacy content")
-				}
-			}
-			after, err := s.revision()
-			if err != nil || before != after {
-				t.Fatalf("legacy state changed: %v", err)
-			}
-		})
-	}
-}
-
 func TestCopiedFreshAndRefreshRollback(t *testing.T) {
 	for _, refresh := range []bool{false, true} {
 		for _, point := range []string{"after-provider:codex", "after-provider:claude", "after-settings", "after-inventory"} {
@@ -366,7 +376,13 @@ func TestCopiedFreshAndRefreshRollback(t *testing.T) {
 			}
 			t.Run(name+point, func(t *testing.T) {
 				s := copiedService(t)
-				settings := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"python-standards"}, Concise: true, FullTemplate: true}
+				settings := Settings{
+					Providers: []string{"codex", "claude"},
+					ByProvider: map[string]ProviderSettings{
+						"codex":  {Requested: []string{"python-standards"}, Concise: true, FullTemplate: true, Documentation: true},
+						"claude": {Requested: []string{"python-standards"}, Concise: true, FullTemplate: true, Documentation: true},
+					},
+				}
 				for _, provider := range settings.Providers {
 					_, guide := s.destinations(provider)
 					write(t, guide, "User guidance\n")
@@ -403,7 +419,13 @@ func TestCopiedFreshAndRefreshRollback(t *testing.T) {
 
 func TestCopiedModeOnlyRefreshAndSourceDigest(t *testing.T) {
 	s := copiedService(t)
-	settings := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"python-standards"}}
+	settings := Settings{
+		Providers: []string{"codex", "claude"},
+		ByProvider: map[string]ProviderSettings{
+			"codex":  {Requested: []string{"python-standards"}},
+			"claude": {Requested: []string{"python-standards"}},
+		},
+	}
 	initial := previewFor(t, s, Request{Desired: settings})
 	applyFor(t, s, initial)
 	previous := initial.Source.Digest
@@ -457,7 +479,12 @@ func TestCopiedDestinationBoundarySubstitution(t *testing.T) {
 	for _, provider := range []string{"codex", "claude"} {
 		t.Run(provider, func(t *testing.T) {
 			s := copiedService(t)
-			settings := Settings{Providers: []string{provider}, Requested: []string{"python-standards"}}
+			settings := Settings{
+				Providers: []string{provider},
+				ByProvider: map[string]ProviderSettings{
+					provider: {Requested: []string{"python-standards"}},
+				},
+			}
 			applyFor(t, s, previewFor(t, s, Request{Desired: settings}))
 			p := previewFor(t, s, Request{Intent: Refresh})
 			root, _ := s.destinations(provider)

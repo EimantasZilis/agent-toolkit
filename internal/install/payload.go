@@ -138,7 +138,7 @@ func (s *Service) captureSource() (payload, Provenance, error) {
 	return files, Provenance{Kind: "development", Checkout: s.Root, Digest: payloadDigest(files)}, nil
 }
 
-func skillPayload(c *catalog.Catalog, name, provider, root, sourceRoot string, settings Settings, selected []string) (payload, error) {
+func skillPayload(c *catalog.Catalog, name, provider, root, sourceRoot string, selected []string) (payload, error) {
 	skill, err := c.Lookup(name)
 	if err != nil {
 		return nil, err

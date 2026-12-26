@@ -143,7 +143,7 @@ existing guide when appropriate rather than duplicating it. Standalone skills
 do not need an artificial workflow.
 
 When adding a skill group or adding, moving, or amending skills, review the
-affected group descriptions in `internal/tui/skill_description.go` and update
+affected group descriptions in `internal/tui/internal/screen/skill_description.go` and update
 them as part of the same change whenever the group's scope or purpose changes.
 Add a description for every new group. Describe what the group represents,
 starting with a brief purpose statement followed by a little supporting context;
