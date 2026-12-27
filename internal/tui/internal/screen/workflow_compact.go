@@ -4,15 +4,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/EimantasZilis/agent-toolkit/internal/tui/internal/session"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/layout"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/render"
 )
 
 func (m Screen) workflowStepContent(width int) render.Content {
-	blocks := []render.Block{render.Paragraph(session.Guides[m.WorkflowIndex].Purpose), render.Paragraph("")}
+	blocks := []render.Block{render.Paragraph(m.Guides[m.WorkflowIndex].Purpose), render.Paragraph("")}
 	group := ""
-	for i, entry := range session.Guides[m.WorkflowIndex].Entries() {
+	for i, entry := range m.Guides[m.WorkflowIndex].Entries() {
 		if entry.Group != group {
 			group = entry.Group
 			blocks = append(blocks, render.Paragraph(""), render.Paragraph(group), render.Paragraph(""))

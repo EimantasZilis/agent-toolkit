@@ -1,6 +1,7 @@
 package workflows_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,7 +21,7 @@ import (
 )
 
 func TestWorkflowNavigation(t *testing.T) {
-	for index := range session.Guides {
+	for index := range testkit.Content(t).Guides {
 		m, b := testkit.Workflow(t)
 		m.Width, m.Height, m.Cursor = 80, 24, index
 		draft := m.Draft.Clone()
@@ -29,7 +30,8 @@ func TestWorkflowNavigation(t *testing.T) {
 			t.Fatal("wrong guide opened")
 		}
 		m, _ = testkit.Press(m, "down")
-		if m.WorkflowStepIndex != 1 || m.WorkflowScroll != 0 {
+		wantStep := min(1, len(m.Guides[index].Entries())-1)
+		if m.WorkflowStepIndex != wantStep || m.WorkflowScroll != 0 {
 			t.Fatal("arrow did not select the next step")
 		}
 		m, _ = testkit.Press(m, "pgdown")
@@ -58,7 +60,7 @@ func TestWorkflowNavigation(t *testing.T) {
 }
 
 func TestWorkflowStagingAndReview(t *testing.T) {
-	for index := range session.Guides {
+	for index := range testkit.Content(t).Guides {
 		m, b := testkit.Workflow(t)
 		m.Saved.ByProvider["codex"] = install.ProviderSettings{Requested: []string{"concise-output"}}
 		m.Draft = session.NewDraft(m.Saved)
@@ -110,7 +112,7 @@ func TestWorkflowAvailability(t *testing.T) {
 
 func TestUnavailableWorkflowDoesNotPartiallyStage(t *testing.T) {
 	m, b := testkit.Workflow(t)
-	m.Cursor = slices.IndexFunc(session.Guides, func(w workflow.Guide) bool { return w.Name == "Implement a plan" })
+	m.Cursor = slices.IndexFunc(m.Guides, func(w workflow.Guide) bool { return w.Name == "Implement a plan" })
 	m, _ = testkit.Press(m, "enter")
 	m.Catalog = slices.DeleteFunc(m.Catalog, func(s catalog.Skill) bool { return s.Name == "next-phase" })
 	m, _ = testkit.Press(m, "enter")
@@ -123,7 +125,7 @@ func TestUnavailableWorkflowDoesNotPartiallyStage(t *testing.T) {
 
 func TestWorkflowContentAndLayouts(t *testing.T) {
 	for _, size := range [][2]int{{4, 5}, {24, 12}, {40, 24}, {80, 18}, {80, 24}, {120, 24}, {120, 12}, {120, 5}} {
-		for index := range session.Guides {
+		for index := range testkit.Content(t).Guides {
 			t.Run(fmt.Sprintf("%dx%d/%d", size[0], size[1], index), func(t *testing.T) {
 				m, _ := testkit.Workflow(t)
 				m.Width, m.Height, m.Cursor = size[0], size[1], index
@@ -172,7 +174,7 @@ func TestWorkflowContentAndLayouts(t *testing.T) {
 	if !strings.Contains(summary, "ticket-context [Optional]") || !strings.Contains(summary, "When: Use when") {
 		t.Fatal("optional step guidance missing")
 	}
-	m.WorkflowIndex = slices.IndexFunc(session.Guides, func(w workflow.Guide) bool { return w.Name == "Implement a plan" })
+	m.WorkflowIndex = slices.IndexFunc(m.Guides, func(w workflow.Guide) bool { return w.Name == "Implement a plan" })
 	rows, _ := m.WorkflowStepRows(120)
 	summary = strings.Join(rows, "\n")
 	for _, want := range []string{"Path A: Work one unit at a time", "Path B: Complete an entire phase", "next-commit", "commit-message", "next-phase"} {
@@ -224,16 +226,16 @@ func TestWorkflowPagingShowsEveryPreviewRow(t *testing.T) {
 func TestWorkflowDescriptionStyle(t *testing.T) {
 	m, _ := testkit.Workflow(t)
 	rows := render.Blocks(m.WorkflowNavigationBlocks(), 160, "Workflow").Rows
-	for _, w := range session.Guides {
+	for _, w := range m.Guides {
 		if !strings.Contains(strings.Join(rows, "\n"), render.Style(w.Purpose, "muted")) {
 			t.Fatalf("description for %q must use muted styling", w.Name)
 		}
 	}
 	m.WorkflowOpen = true
-	for index := range session.Guides {
+	for index := range m.Guides {
 		m.WorkflowIndex = index
 		for _, width := range []int{24, 80} {
-			for _, row := range m.WorkflowRender([]render.Block{render.Paragraph(session.Guides[index].Purpose)}, width) {
+			for _, row := range m.WorkflowRender([]render.Block{render.Paragraph(m.Guides[index].Purpose)}, width) {
 				if row != render.Style(ansi.Strip(row), "muted") {
 					t.Fatalf("wrapped workflow description must be muted: %q", row)
 				}
@@ -258,10 +260,10 @@ func TestWorkflowDescriptionStyle(t *testing.T) {
 }
 
 func TestWorkflowStepRequirementsAndResults(t *testing.T) {
-	for index := range session.Guides {
+	for index := range testkit.Content(t).Guides {
 		m, _ := testkit.Workflow(t)
 		m.WorkflowIndex = index
-		for selected, entry := range session.Guides[m.WorkflowIndex].Entries() {
+		for selected, entry := range m.Guides[m.WorkflowIndex].Entries() {
 			if strings.TrimSpace(entry.Step.When) == "" {
 				t.Fatalf("missing When guidance for %s", entry.Step.Skill)
 			}
@@ -329,7 +331,7 @@ func TestWorkflowStepRequirementsAndResults(t *testing.T) {
 func TestInstalledWorkflowHasNoReviewActionWithoutPendingChanges(t *testing.T) {
 	m, _ := testkit.Workflow(t)
 	m.Status.Observed = map[string][]string{"codex": m.WorkflowSkills()}
-	m.Draft.Requested = workflow.Skills(session.Guides[m.WorkflowIndex].Steps)
+	m.Draft.Requested = workflow.Skills(m.Guides[m.WorkflowIndex].Steps)
 	m.StoreProvider()
 	m.Saved = m.DesiredSettings()
 	m, _ = testkit.Press(m, "enter")
@@ -517,18 +519,18 @@ func TestWorkflowPreviewIsolationAndStablePanes(t *testing.T) {
 	for _, width := range []int{40, 80, 120} {
 		m, _ := testkit.Workflow(t)
 		m.WorkflowOpen = true
-		m.WorkflowIndex = slices.IndexFunc(session.Guides, func(w workflow.Guide) bool { return w.Name == "Implement a plan" })
+		m.WorkflowIndex = slices.IndexFunc(m.Guides, func(w workflow.Guide) bool { return w.Name == "Implement a plan" })
 		m.Width, m.Height = width, 24
 		bodyWidth, bodyHeight := m.ViewportSize()
 		bodyHeight = m.WorkflowGuideHeight(bodyWidth, bodyHeight)
-		for index, entry := range session.Guides[m.WorkflowIndex].Entries() {
+		for index, entry := range m.Guides[m.WorkflowIndex].Entries() {
 			m.WorkflowStepIndex = index
 			rows := m.WorkflowCompactRows(bodyWidth, bodyHeight)
 			if len(rows) != bodyHeight {
 				t.Fatal("selection changed body height")
 			}
 			preview := strings.Join(m.WorkflowGuideLines(), "\n")
-			for other, candidate := range session.Guides[m.WorkflowIndex].Entries() {
+			for other, candidate := range m.Guides[m.WorkflowIndex].Entries() {
 				if other != index && strings.Contains(preview, candidate.Step.Prompt) {
 					t.Fatal("unselected prompt visible")
 				}
@@ -551,8 +553,65 @@ func TestWorkflowDocumentationMatchesMenu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "<!-- workflow-index:start -->\n" + workflow.IndexTable(session.Guides) + "<!-- workflow-index:end -->"
+	want := "<!-- workflow-index:start -->\n" + workflow.IndexTable(testkit.Content(t).Guides) + "<!-- workflow-index:end -->"
 	if !strings.Contains(string(content), want) {
 		t.Fatal("workflow index is stale: run make workflow-index")
+	}
+}
+
+func TestCheckoutWorkflowMenuAndNavigation(t *testing.T) {
+	m, _ := testkit.Installation(t)
+	dir := filepath.Join(m.Root, ".agents", "catalog")
+	writeJSON := func(name string, value any) {
+		t.Helper()
+		data, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	first := workflow.Step{Skill: "ticket-to-plan", Description: "Plan", When: "Before work", Prompt: "Use ticket-to-plan.", Requires: "Ticket", Returns: "Plan"}
+	second := workflow.Step{Skill: "plan-review", Description: "Review", When: "After planning", Prompt: "Use plan-review.", Requires: "Plan", Returns: "Findings"}
+	guides := []workflow.Guide{
+		{Name: "Checkout planning", Purpose: "Make a plan", Steps: []workflow.Step{first}},
+		{Name: "Checkout review", Purpose: "Plan and review", Steps: []workflow.Step{first, second}},
+	}
+	writeJSON("workflows.json", guides)
+	groups := map[string]string{}
+	var descriptions []map[string]string
+	for _, skill := range m.Catalog {
+		if _, ok := groups[skill.Category]; ok {
+			continue
+		}
+		groups[skill.Category] = "Checkout description for " + skill.Category
+		descriptions = append(descriptions, map[string]string{"name": skill.Category, "description": groups[skill.Category]})
+	}
+	writeJSON("groups.json", descriptions)
+
+	m, _ = testkit.Complete(m, m.Init())
+	if m.Err != "" {
+		t.Fatal(m.Err)
+	}
+	for category, want := range groups {
+		if got := m.GroupDescription(category); got != want {
+			t.Fatalf("group %s: got %q, want %q", category, got, want)
+		}
+	}
+	m.Page = session.WorkflowsPage
+	menu := strings.Join(m.PageLines(), "\n")
+	for i, guide := range guides {
+		if !strings.Contains(menu, guide.Name) {
+			t.Fatalf("menu missing %q", guide.Name)
+		}
+		m.Cursor = i
+		m, _ = testkit.Press(m, "enter")
+		m, _ = testkit.Press(m, "down")
+		if !m.WorkflowOpen || m.WorkflowStepIndex != i {
+			t.Fatalf("%s: Down selected step %d, want %d", guide.Name, m.WorkflowStepIndex, i)
+		}
+		m, _ = testkit.Press(m, "esc")
 	}
 }

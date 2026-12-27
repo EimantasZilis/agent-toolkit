@@ -63,7 +63,7 @@ func freshModel(t *testing.T) (app.Model, *testkit.FakeBackend) {
 	t.Helper()
 	b := &testkit.FakeBackend{}
 	m := app.New(b, t.TempDir())
-	next, _ := m.Update(app.Loaded{Catalog: testkit.SelectionCatalog()})
+	next, _ := m.Update(app.Loaded{Content: testkit.Content(t), Catalog: testkit.SelectionCatalog()})
 	return next.(app.Model), b
 }
 
@@ -120,7 +120,7 @@ func TestSavedAgentsSkipOnboardingEvenWithMissingFiles(t *testing.T) {
 }
 
 func TestFreshWorkflowGuidesCannotStartSetup(t *testing.T) {
-	for index := range session.Guides {
+	for index := range testkit.Content(t).Guides {
 		m, b := freshModel(t)
 		m.Page, m.Cursor = session.WorkflowsPage, index
 		m, _ = testkit.Press(m, "enter")

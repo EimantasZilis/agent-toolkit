@@ -86,7 +86,7 @@ func (m Screen) ContextActions() keymap.Bindings {
 	case session.WorkflowsPage:
 		if m.WorkflowOpen {
 			move.Help, move.Label, move.Compact = "Up / Down: select a guide step", "↑↓ step", "↑↓ step"
-			move.Available = len(session.Guides[m.WorkflowIndex].Entries()) > 1
+			move.Available = len(m.Guides[m.WorkflowIndex].Entries()) > 1
 			activate.Help, activate.Label, activate.Compact = "Enter: set up required skills", "Enter set up skills", "↵ setup"
 			activate.Keys = []string{"enter", "space", " "}
 			activate.Available = len(m.Saved.Providers) > 0

@@ -47,7 +47,8 @@ func TestRefreshPreservesPreferencesAndChangedSource(t *testing.T) {
 	write(t, path, string(data)+"\nRefreshed source\n")
 	p := previewFor(t, s, Request{Intent: Refresh})
 	status := applyFor(t, s, p)
-	if string(settingsBytes(status.Desired)) != string(settingsBytes(settings)) {
+	settings.Providers = unique(settings.Providers)
+	if !reflect.DeepEqual(status.Desired, settings) {
 		t.Fatalf("refresh lost preferences: %+v", status.Desired)
 	}
 	for _, provider := range []string{"codex", "claude"} {
@@ -71,8 +72,7 @@ func TestRefreshWithoutStateDoesNotInferPreferences(t *testing.T) {
 		},
 	}
 	applyFor(t, s, previewFor(t, s, Request{Desired: settings}))
-	remove(t, filepath.Join(s.Root, "config/settings.env"))
-	remove(t, filepath.Join(s.Root, "config/inventory.json"))
+	remove(t, filepath.Join(s.Root, "config/state.json"))
 	remove(t, filepath.Join(s.Root, "config"))
 	if _, err := s.Preview(context.Background(), Request{Intent: Refresh}); err == nil {
 		t.Fatal("refresh inferred settings from observed files")

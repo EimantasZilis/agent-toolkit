@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/EimantasZilis/agent-toolkit/internal/catalog"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/workflow"
 )
 
@@ -29,5 +30,13 @@ func update() error {
 	if !found || !closed {
 		return fmt.Errorf("%s: missing workflow index markers", path)
 	}
-	return os.WriteFile(path, []byte(before+start+workflow.IndexTable(workflow.Guides())+end+after), 0644)
+	c, err := catalog.Load(".")
+	if err != nil {
+		return err
+	}
+	content, err := workflow.Load(c)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(before+start+workflow.IndexTable(content.Guides)+end+after), 0644)
 }

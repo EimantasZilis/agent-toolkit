@@ -7,7 +7,6 @@ import (
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/layout"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/render"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/skills"
-	"github.com/EimantasZilis/agent-toolkit/internal/tui/workflow"
 )
 
 func (m Screen) SkillsPreviewVisible() bool {
@@ -20,10 +19,6 @@ func (m Screen) focusedSkillName() string {
 		return ""
 	}
 	return rows[m.Cursor].Name
-}
-
-func SkillGroupDescription(category string) string {
-	return workflow.GroupDescription(category)
 }
 
 func (m Screen) focusedSkillDescription() string {
@@ -50,7 +45,7 @@ func (m Screen) SkillDescriptionRows(width int) []string {
 		r := rows[m.Cursor]
 		title, body = r.Name, m.skillDescriptionBody()
 		if r.Category != "" {
-			title, body = skills.GroupLabel(r.Category), SkillGroupDescription(r.Category)
+			title, body = skills.GroupLabel(r.Category), m.GroupDescription(r.Category)
 		} else {
 			for _, item := range m.Catalog {
 				if item.Name == r.Name && item.Category != "" {

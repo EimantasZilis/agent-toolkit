@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 
-	content "github.com/EimantasZilis/agent-toolkit/.agents/catalog"
 	"github.com/EimantasZilis/agent-toolkit/internal/catalog"
 )
 
@@ -34,67 +35,68 @@ func readContent[T any](files fs.FS, name string) ([]T, error) {
 	return entries, nil
 }
 
-// Guides reads the bundled workflows in menu order.
-func Guides() []Guide {
-	guides, err := readContent[Guide](content.Files, "workflows.json")
-	if err != nil {
-		panic(err)
-	}
-	return guides
+// Content holds validated workflows and group descriptions from one checkout.
+type Content struct {
+	Guides       []Guide
+	descriptions map[string]string
 }
 
-var descriptions = func() map[string]string {
-	groups, err := readContent[group](content.Files, "groups.json")
-	if err != nil {
-		panic(err)
-	}
-	result := map[string]string{}
-	for _, g := range groups {
-		result[g.Name] = g.Description
-	}
-	return result
-}()
-
 // GroupDescription supplies the preview for a skill category.
-func GroupDescription(name string) string {
-	if description, ok := descriptions[name]; ok {
+func (c Content) GroupDescription(name string) string {
+	if description, ok := c.descriptions[name]; ok {
 		return description
 	}
 	return "Skills grouped under " + name + "."
 }
 
-// Validate checks authored content against the source skill catalog.
-func Validate(files fs.FS, c *catalog.Catalog) error {
+// Load reads the display content alongside the selected skill catalog.
+func Load(c *catalog.Catalog) (Content, error) {
+	files := os.DirFS(filepath.Join(c.Root, ".agents", "catalog"))
 	groups, err := readContent[group](files, "groups.json")
 	if err != nil {
-		return err
+		return Content{}, err
 	}
+	descriptions, err := groupDescriptions(groups, c)
+	if err != nil {
+		return Content{}, err
+	}
+	guides, err := readContent[Guide](files, "workflows.json")
+	if err != nil {
+		return Content{}, err
+	}
+	if err := validateGuides(guides, c); err != nil {
+		return Content{}, err
+	}
+	return Content{Guides: guides, descriptions: descriptions}, nil
+}
+
+func groupDescriptions(groups []group, c *catalog.Catalog) (map[string]string, error) {
 	categories := map[string]bool{}
 	for _, s := range c.Skills {
 		categories[s.Category] = true
 	}
-	seen := map[string]bool{}
+	descriptions := map[string]string{}
 	for _, g := range groups {
-		if seen[g.Name] {
-			return fmt.Errorf("groups.json: duplicate group %q", g.Name)
+		if _, ok := descriptions[g.Name]; ok {
+			return nil, fmt.Errorf("groups.json: duplicate group %q", g.Name)
 		}
 		if !categories[g.Name] {
-			return fmt.Errorf("groups.json: unknown group %q", g.Name)
+			return nil, fmt.Errorf("groups.json: unknown group %q", g.Name)
 		}
 		if strings.TrimSpace(g.Description) == "" {
-			return fmt.Errorf("groups.json: missing description for group %q", g.Name)
+			return nil, fmt.Errorf("groups.json: missing description for group %q", g.Name)
 		}
-		seen[g.Name] = true
+		descriptions[g.Name] = g.Description
 	}
 	for _, s := range c.Skills {
-		if !seen[s.Category] {
-			return fmt.Errorf("groups.json: missing description for group %q", s.Category)
+		if _, ok := descriptions[s.Category]; !ok {
+			return nil, fmt.Errorf("groups.json: missing description for group %q", s.Category)
 		}
 	}
-	guides, err := readContent[Guide](files, "workflows.json")
-	if err != nil {
-		return err
-	}
+	return descriptions, nil
+}
+
+func validateGuides(guides []Guide, c *catalog.Catalog) error {
 	names := map[string]bool{}
 	for _, g := range guides {
 		if names[g.Name] {

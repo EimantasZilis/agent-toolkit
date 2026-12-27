@@ -185,7 +185,7 @@ func TestJourneyFailedApplyPreservesDraftAndRequiresAnotherReview(t *testing.T) 
 func TestWorkflowExamplesUseLabelledQuotes(t *testing.T) {
 	m, _ := testkit.Workflow(t)
 	m.WorkflowOpen = true
-	for index := range session.Guides {
+	for index := range m.Guides {
 		m.WorkflowIndex = index
 		lines := m.WorkflowGuideLines()
 		labels := 0
@@ -203,7 +203,7 @@ func TestWorkflowExamplesUseLabelledQuotes(t *testing.T) {
 			}
 		}
 		if labels == 0 {
-			t.Fatalf("workflow %q has no labelled prompts", session.Guides[index].Name)
+			t.Fatalf("workflow %q has no labelled prompts", m.Guides[index].Name)
 		}
 		for _, width := range []int{12, 24, 80} {
 			rows := m.WorkflowRender(m.WorkflowGuideBlocks(), width)

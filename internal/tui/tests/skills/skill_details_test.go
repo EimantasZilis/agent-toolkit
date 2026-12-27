@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/EimantasZilis/agent-toolkit/internal/catalog"
-	"github.com/EimantasZilis/agent-toolkit/internal/tui/internal/screen"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/internal/session"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/skills"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/tests/internal/testkit"
@@ -96,7 +95,7 @@ func TestWorkflowOmitsManagementDetails(t *testing.T) {
 	if !strings.Contains(m.SkillDetails("plan-review", roles), "Required by the installed ticket-to-plan skill") {
 		t.Fatal("management dependency explanation missing")
 	}
-	for _, workflow := range session.Guides {
+	for _, workflow := range testkit.Content(t).Guides {
 		t.Run(workflow.Name, func(t *testing.T) {
 			m.WorkflowSetup = true
 			for _, role := range []string{"requested", "required", "retained", "automatic", ""} {
@@ -130,7 +129,7 @@ func TestSkillGroupDescriptionsAndStablePanes(t *testing.T) {
 				t.Fatal("selection changed pane height")
 			}
 			if r.Category != "" {
-				description := screen.SkillGroupDescription(r.Category)
+				description := m.GroupDescription(r.Category)
 				if strings.HasPrefix(description, "Skills grouped under") {
 					t.Fatalf("group %s has no purpose description", r.Category)
 				}

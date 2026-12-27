@@ -15,9 +15,15 @@ import (
 
 var validName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
+const stateFile = "config/state.json"
+
+type installationState struct {
+	Settings  Settings  `json:"settings"`
+	Inventory inventory `json:"inventory"`
+}
+
 type inventory struct {
 	Source    Provenance          `json:"source"`
-	Version   int                 `json:"schema_version"`
 	Providers map[string][]string `json:"providers"`
 }
 
@@ -57,9 +63,6 @@ func contains(names []string, name string) bool {
 	return false
 }
 
-const settingsVersion = "5"
-const inventoryVersion = 3
-
 func validSettings(settings Settings) error {
 	for provider, preferences := range settings.ByProvider {
 		if !slices.Contains(providerIDs[:], provider) || !slices.Contains(settings.Providers, provider) {
@@ -94,90 +97,55 @@ func (s *Service) state() (Settings, map[string][]string, bool, error) {
 	} else if err != nil && !os.IsNotExist(err) {
 		return settings, nil, false, err
 	}
-	settingsPath, inventoryPath := filepath.Join(dir, "settings.env"), filepath.Join(dir, "inventory.json")
-	for _, path := range []string{settingsPath, inventoryPath} {
-		if err := regularOrAbsent(path); err != nil {
-			return settings, nil, false, err
-		}
+	path := filepath.Join(s.Root, stateFile)
+	if err := regularOrAbsent(path); err != nil {
+		return settings, nil, false, err
 	}
-	if !exists(settingsPath) && !exists(inventoryPath) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
 		return settings, applied, false, nil
 	}
-	if !exists(settingsPath) || !exists(inventoryPath) {
-		return settings, nil, false, problem("invalid_state", dir, "restore settings and inventory together")
-	}
-	data, err := os.ReadFile(settingsPath)
 	if err != nil {
-		return settings, nil, true, err
+		return settings, nil, false, err
 	}
-	values := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
-		key, value, ok := strings.Cut(line, "=")
-		if !ok {
-			return settings, nil, true, problem("invalid_state", settingsPath, "malformed settings row")
-		}
-		if _, found := values[key]; found {
-			return settings, nil, true, problem("invalid_state", settingsPath, "duplicate key: "+key)
-		}
-		values[key] = value
+
+	var state installationState
+	if err := decodeStrict(data, &state); err != nil {
+		return settings, nil, true, fmt.Errorf("decode %s: %w", path, err)
 	}
-	if values["STATE_VERSION"] != settingsVersion {
-		return settings, nil, true, problem("invalid_state", settingsPath, "unsupported settings version")
-	}
-	for _, key := range []string{"PROVIDERS", "MARKDOWN_OUTPUT_PATH", "PROVIDER_SETTINGS"} {
-		if _, ok := values[key]; !ok {
-			return settings, nil, true, problem("invalid_state", settingsPath, "missing key: "+key)
-		}
-	}
-	if len(values) != 4 {
-		return settings, nil, true, problem("invalid_state", settingsPath, "unexpected settings key")
-	}
-	settings.Providers = strings.Fields(values["PROVIDERS"])
-	settings.Output = values["MARKDOWN_OUTPUT_PATH"]
-	if err := decodeStrict([]byte(values["PROVIDER_SETTINGS"]), &settings.ByProvider); err != nil {
-		return settings, nil, true, fmt.Errorf("decode provider settings: %w", err)
+	settings = state.Settings
+	if settings.ByProvider == nil || settings.Providers == nil {
+		return settings, nil, true, problem("invalid_state", path, "missing provider settings")
 	}
 	if err := validSettings(settings); err != nil {
 		return settings, nil, true, err
 	}
-	data, err = os.ReadFile(inventoryPath)
-	if err != nil {
-		return settings, nil, true, err
-	}
-	var inv inventory
-	if err := decodeStrict(data, &inv); err != nil {
-		return settings, nil, true, fmt.Errorf("decode inventory: %w", err)
-	}
-	if inv.Version != inventoryVersion || !validProvenance(inv.Source) || len(inv.Providers) != len(providerIDs) {
-		return settings, nil, true, problem("invalid_state", inventoryPath, "invalid inventory schema")
+	inv := state.Inventory
+	if !validProvenance(inv.Source) || len(inv.Providers) != len(providerIDs) {
+		return settings, nil, true, problem("invalid_state", path, "invalid inventory")
 	}
 	for _, provider := range providerIDs {
 		names, ok := inv.Providers[provider]
 		if !ok {
-			return settings, nil, true, problem("invalid_state", inventoryPath, "missing provider")
+			return settings, nil, true, problem("invalid_state", path, "missing provider")
 		}
 		for _, name := range names {
 			if !validName.MatchString(name) {
-				return settings, nil, true, problem("invalid_state", inventoryPath, "invalid skill identity")
+				return settings, nil, true, problem("invalid_state", path, "invalid skill identity")
 			}
 		}
 	}
 	return settings, inv.Providers, true, nil
 }
 
-func settingsBytes(settings Settings) []byte {
-	profiles, _ := json.Marshal(settings.ByProvider)
-	return fmt.Appendf(nil, "STATE_VERSION=%s\nPROVIDERS=%s\nMARKDOWN_OUTPUT_PATH=%s\nPROVIDER_SETTINGS=%s\n",
-		settingsVersion, strings.Join(unique(settings.Providers), " "), settings.Output, profiles)
-}
-
-func inventoryBytes(applied map[string][]string, source Provenance) ([]byte, error) {
+func stateBytes(settings Settings, applied map[string][]string, source Provenance) ([]byte, error) {
+	settings.Providers = append([]string{}, unique(settings.Providers)...)
 	providers := make(map[string][]string, len(providerIDs))
 	for _, provider := range providerIDs {
 		providers[provider] = append([]string{}, applied[provider]...)
 	}
-	inv := inventory{Version: inventoryVersion, Providers: providers, Source: source}
-	data, err := json.MarshalIndent(inv, "", "  ")
+	state := installationState{Settings: settings, Inventory: inventory{Providers: providers, Source: source}}
+	data, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
 		return nil, err
 	}

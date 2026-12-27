@@ -101,7 +101,7 @@ func fingerprint(path string, out *strings.Builder) error {
 
 func (s *Service) revision() (string, error) {
 	var result strings.Builder
-	paths := []string{"config/settings.env", "config/inventory.json", ".agents", "internal", "cmd", "go.mod", "go.sum"}
+	paths := []string{stateFile, ".agents", "internal", "cmd", "go.mod", "go.sum"}
 	for _, path := range paths {
 		if err := fingerprint(filepath.Join(s.Root, path), &result); err != nil {
 			return "", err

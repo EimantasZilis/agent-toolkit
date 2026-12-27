@@ -8,13 +8,12 @@ import (
 
 	"github.com/EimantasZilis/agent-toolkit/internal/install"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/internal/app"
-	"github.com/EimantasZilis/agent-toolkit/internal/tui/internal/session"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/render"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/tests/internal/testkit"
 )
 
 func TestWorkflowInstalledSkillsAreReadOnly(t *testing.T) {
-	for index := range session.Guides {
+	for index := range testkit.Content(t).Guides {
 		m, _ := testkit.Workflow(t)
 		m.Cursor = index
 		m.Saved.ByProvider["codex"] = install.ProviderSettings{Requested: []string{"concise-output", "commit-message"}}

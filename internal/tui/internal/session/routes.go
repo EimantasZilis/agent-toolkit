@@ -60,7 +60,7 @@ func (m State) RouteLabel() string {
 		return labels.Provider(m.ManagedAgent)
 	case WorkflowsPage:
 		if m.WorkflowOpen {
-			return Guides[m.WorkflowIndex].Name
+			return m.Guides[m.WorkflowIndex].Name
 		}
 		return m.HomeLabel(WorkflowsAction)
 	case SettingsPage:
@@ -223,7 +223,7 @@ func (m State) RowCount() int {
 	case ManagementPage, AgentPage:
 		return len(m.AgentActions())
 	case WorkflowsPage:
-		return len(Guides)
+		return len(m.Guides)
 	case AgentsSetupPage:
 		if m.WorkflowSetup {
 			return len(m.InstalledProviders())

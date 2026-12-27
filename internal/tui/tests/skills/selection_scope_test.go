@@ -1,18 +1,17 @@
 package skills_test
 
 import (
-	"github.com/EimantasZilis/agent-toolkit/internal/install"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/EimantasZilis/agent-toolkit/internal/tui/internal/session"
+	"github.com/EimantasZilis/agent-toolkit/internal/install"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/tests/internal/testkit"
 	"github.com/charmbracelet/x/ansi"
 )
 
 func TestWorkflowSkillSelectionScope(t *testing.T) {
-	for index, workflow := range session.Guides {
+	for index, workflow := range testkit.Content(t).Guides {
 		t.Run(workflow.Name, func(t *testing.T) {
 			m, _ := testkit.Workflow(t)
 			m.Saved.Providers = []string{"codex", "claude"}

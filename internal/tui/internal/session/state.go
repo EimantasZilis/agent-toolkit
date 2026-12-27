@@ -4,6 +4,7 @@ package session
 import (
 	"github.com/EimantasZilis/agent-toolkit/internal/install"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/skills"
+	"github.com/EimantasZilis/agent-toolkit/internal/tui/workflow"
 )
 
 const UnsavedPrompt = "There are unsaved changes in the configuration."
@@ -11,6 +12,7 @@ const UnsavedPrompt = "There are unsaved changes in the configuration."
 type Dialog struct{ Text string }
 
 type State struct {
+	workflow.Content
 	NavigationState
 	reviewState
 	settingsViewState

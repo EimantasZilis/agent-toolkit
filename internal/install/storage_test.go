@@ -15,7 +15,7 @@ func TestSharedOutputDirectoryRollback(t *testing.T) {
 	plan := previewFor(t, s, Request{Desired: initial})
 	injected := errors.New("output rollback")
 	s.fail = func(point string) error {
-		if point == "after-settings" {
+		if point == "after-state" {
 			return injected
 		}
 		return nil

@@ -91,7 +91,8 @@ func Source(root string) error {
 			return fmt.Errorf("%s: %w", skill.Key, err)
 		}
 	}
-	return workflow.Validate(os.DirFS(filepath.Join(c.Root, ".agents", "catalog")), c)
+	_, err = workflow.Load(c)
+	return err
 }
 
 func metadata(text, name string) error {

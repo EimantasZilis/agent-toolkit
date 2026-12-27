@@ -12,7 +12,7 @@ import (
 
 func (m Screen) WorkflowNavigationBlocks() []render.Block {
 	blocks := []render.Block{render.Heading("Choose a workflow"), render.Paragraph("")}
-	for i, w := range session.Guides {
+	for i, w := range m.Guides {
 		blocks = append(blocks, render.MenuItem(fmt.Sprint(i), w.Name, w.Purpose, i == m.Cursor))
 	}
 	return blocks
@@ -21,7 +21,7 @@ func (m Screen) WorkflowNavigationBlocks() []render.Block {
 func (m Screen) workflowNavigationLines() []string { return render.Lines(m.WorkflowNavigationBlocks()) }
 
 func (m Screen) WorkflowGuideBlocks() []render.Block {
-	step := session.Guides[m.WorkflowIndex].Entries()[m.WorkflowStepIndex].Step
+	step := m.Guides[m.WorkflowIndex].Entries()[m.WorkflowStepIndex].Step
 	blocks := []render.Block{render.Heading(step.Label()), render.Paragraph(""), render.Labelled("Description", step.Summary()), render.Labelled("When", step.When), render.Labelled("Requires", step.Requires), render.Paragraph("")}
 	if m.WorkflowStepIndex == 0 {
 		blocks = append(blocks, render.Paragraph("Replace <placeholders> with your task's paths, links, or details."), render.Paragraph(""))

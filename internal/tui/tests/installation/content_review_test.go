@@ -167,7 +167,7 @@ func assertSnapshotContains(t *testing.T, whole, part string) {
 }
 
 func TestStaleReviewRequiresCorrectAction(t *testing.T) {
-	for _, change := range []string{"source", "destination", "settings", "inventory"} {
+	for _, change := range []string{"source", "destination", "state"} {
 		t.Run(change, func(t *testing.T) {
 			m, base := testkit.Installation(t)
 			m.Draft = session.NewDraft(install.Settings{
@@ -184,11 +184,8 @@ func TestStaleReviewRequiresCorrectAction(t *testing.T) {
 				writeFixtureFile(t, filepath.Join(m.Root, ".agents/skills/productivity/commit-message/new.txt"), []byte("new\n"))
 			case "destination":
 				writeFixtureFile(t, filepath.Join(base, "agents/skills/agent-toolkit/commit-message/user.txt"), []byte("user\n"))
-			case "settings", "inventory":
-				path := filepath.Join(m.Root, "config/settings.env")
-				if change == "inventory" {
-					path = filepath.Join(m.Root, "config/inventory.json")
-				}
+			case "state":
+				path := filepath.Join(m.Root, "config/state.json")
 				data, err := os.ReadFile(path)
 				if err != nil {
 					t.Fatal(err)
@@ -207,7 +204,7 @@ func TestStaleReviewRequiresCorrectAction(t *testing.T) {
 			if installationSnapshot(t, base) != before {
 				t.Fatal("stale apply wrote files")
 			}
-			if change == "source" || change == "inventory" {
+			if change == "source" || change == "state" {
 				m.OpenSkills(session.HomePage)
 				m, cmd = testkit.Press(m, "s")
 				m, _ = testkit.Complete(m, cmd)

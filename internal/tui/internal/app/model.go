@@ -10,6 +10,7 @@ import (
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/internal/screen"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/internal/session"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/skills"
+	"github.com/EimantasZilis/agent-toolkit/internal/tui/workflow"
 )
 
 // Model handles Bubble Tea events and installation commands.
@@ -19,6 +20,7 @@ type Model struct {
 }
 
 type Loaded struct {
+	Content workflow.Content
 	Catalog skills.Catalog
 	Status  install.Status
 	err     error
@@ -44,8 +46,12 @@ func (m Model) Init() tea.Cmd {
 		if err != nil {
 			return Loaded{err: err}
 		}
+		content, err := workflow.Load(catalog)
+		if err != nil {
+			return Loaded{err: err}
+		}
 		status, err := m.Backend.Status(context.Background())
-		return Loaded{Catalog: skills.FromCatalog(catalog), Status: status, err: err}
+		return Loaded{Content: content, Catalog: skills.FromCatalog(catalog), Status: status, err: err}
 	}
 }
 
@@ -67,6 +73,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.Loaded, m.Catalog, m.Status = true, msg.Catalog, msg.Status
+		m.Content = msg.Content
 		m.Saved = session.CloneSettings(msg.Status.Desired)
 		m.IncludeUnavailableSkills()
 		m.ResetDraft()

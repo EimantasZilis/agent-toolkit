@@ -46,7 +46,7 @@ func TestMenuTableSelectionRemainsVisible(t *testing.T) {
 			case session.SettingsMenuPage:
 				count = 3
 			case session.WorkflowsPage:
-				count = len(session.Guides)
+				count = len(m.Guides)
 			}
 			for i := 0; i < count; i++ {
 				m.Cursor = i
@@ -62,9 +62,9 @@ func TestMenuTableSelectionRemainsVisible(t *testing.T) {
 func TestWorkflowStepTablePreservesSelectionAndPaths(t *testing.T) {
 	m, _ := testkit.Workflow(t)
 	m.WorkflowOpen = true
-	for index := range session.Guides {
+	for index := range m.Guides {
 		m.WorkflowIndex = index
-		for step, entry := range session.Guides[m.WorkflowIndex].Entries() {
+		for step, entry := range m.Guides[m.WorkflowIndex].Entries() {
 			m.WorkflowStepIndex = step
 			description := "Description: " + entry.Step.Summary()
 			if !strings.Contains(strings.Join(m.WorkflowGuideLines(), "\n"), description) {

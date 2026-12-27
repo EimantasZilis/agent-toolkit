@@ -63,11 +63,9 @@ func (s *Service) Apply(ctx context.Context, p Preview, confirmed Confirmations)
 			err = errors.Join(err, tx.rollback())
 		}
 	}()
-	settingsPath, inventoryPath := filepath.Join(stateDir, "settings.env"), filepath.Join(stateDir, "inventory.json")
-	for _, path := range []string{settingsPath, inventoryPath} {
-		if err := tx.backup(path); err != nil {
-			return Status{}, err
-		}
+	path := filepath.Join(s.Root, stateFile)
+	if err := tx.backup(path); err != nil {
+		return Status{}, err
 	}
 	if confirmed.CreateOutput {
 		if p.Desired.Output == "" {
@@ -106,32 +104,19 @@ func (s *Service) Apply(ctx context.Context, p Preview, confirmed Confirmations)
 		applied[provider] = names
 	}
 	if p.Request.Intent == Uninstall {
-		if err := os.Remove(settingsPath); err != nil && !os.IsNotExist(err) {
-			return Status{}, err
-		}
-		if err := s.checkFailure("after-settings"); err != nil {
-			return Status{}, err
-		}
-		if err := os.Remove(inventoryPath); err != nil && !os.IsNotExist(err) {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return Status{}, err
 		}
 	} else {
-		settings := settingsBytes(p.Desired)
-		inv, err := inventoryBytes(applied, p.Source)
+		data, err := stateBytes(p.Desired, applied, p.Source)
 		if err != nil {
 			return Status{}, err
 		}
-		if err := atomicWrite(settingsPath, settings, 0644); err != nil {
-			return Status{}, err
-		}
-		if err := s.checkFailure("after-settings"); err != nil {
-			return Status{}, err
-		}
-		if err := atomicWrite(inventoryPath, inv, 0644); err != nil {
+		if err := atomicWrite(path, data, 0644); err != nil {
 			return Status{}, err
 		}
 	}
-	if err := s.checkFailure("after-inventory"); err != nil {
+	if err := s.checkFailure("after-state"); err != nil {
 		return Status{}, err
 	}
 	if err := ctx.Err(); err != nil {

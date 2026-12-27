@@ -78,9 +78,9 @@ require the checkout and load its current guidance each session. Keep the
 checkout and its saved `config/` state to run the manager. Provider-home
 overrides still select destinations.
 
-The TUI reads `config/settings.env` as data without shell evaluation. Change
-preferences through Settings. The inventory records observations. The manager
-verifies ownership from the provider files before changing them.
+The manager saves your preferences and the inventory of installed skills together in
+`config/state.json`. Change preferences through Settings. Before updating or removing
+installed files, the manager verifies ownership at the provider destination.
 
 ## Markdown output
 

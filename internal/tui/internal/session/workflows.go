@@ -8,10 +8,8 @@ import (
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/workflow"
 )
 
-var Guides = workflow.Guides()
-
 func (m State) WorkflowSkills() []string {
-	names := workflow.Skills(Guides[m.WorkflowIndex].Steps)
+	names := workflow.Skills(m.Guides[m.WorkflowIndex].Steps)
 	for changed := true; changed; {
 		changed = false
 		for _, item := range m.Catalog {

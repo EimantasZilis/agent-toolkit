@@ -2,8 +2,10 @@ package install
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -40,17 +42,15 @@ func write(t *testing.T, path, text string) {
 
 func saveFixture(t *testing.T, s *Service, settings Settings, applied map[string][]string) {
 	t.Helper()
-	data := settingsBytes(settings)
 	_, source, err := s.captureSource()
 	if err != nil {
 		t.Fatal(err)
 	}
-	inv, err := inventoryBytes(applied, source)
+	data, err := stateBytes(settings, applied, source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(s.Root, "config/settings.env"), string(data))
-	write(t, filepath.Join(s.Root, "config/inventory.json"), string(inv))
+	write(t, filepath.Join(s.Root, "config/state.json"), string(data))
 }
 
 func TestFreshPreviewIsReadOnly(t *testing.T) {
@@ -100,7 +100,7 @@ func TestSavedStateRoundTripAndRetainedHelpers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(settingsBytes(got.Desired)) != string(settingsBytes(settings)) {
+	if !reflect.DeepEqual(got.Desired, settings) {
 		t.Fatalf("state = %+v, want %+v", got.Desired, settings)
 	}
 	p, err := s.Preview(context.Background(), Request{Intent: Configure, Desired: Settings{Providers: []string{"codex"}, ByProvider: map[string]ProviderSettings{"codex": {}}}})
@@ -196,7 +196,7 @@ func TestGuidanceAndUninstall(t *testing.T) {
 }
 
 func TestMalformedStateAndUnsafeRoots(t *testing.T) {
-	for _, change := range []string{"pair", "version", "boolean", "duplicate", "inventory", "inventory-version", "inventory-trailing", "state-link", "provider-link", "unknown-refresh"} {
+	for _, change := range []string{"missing settings", "boolean", "unknown field", "missing inventory", "trailing", "state-link", "provider-link", "unknown-refresh"} {
 		t.Run(change, func(t *testing.T) {
 			s := testService(t)
 			settings := Settings{
@@ -206,31 +206,29 @@ func TestMalformedStateAndUnsafeRoots(t *testing.T) {
 				},
 			}
 			saveFixture(t, s, settings, map[string][]string{"codex": {}, "claude": {}})
-			path := filepath.Join(s.Root, "config/settings.env")
+			path := filepath.Join(s.Root, "config/state.json")
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
 			switch change {
-			case "pair":
-				if err := os.Remove(path); err != nil {
+			case "missing settings", "missing inventory":
+				var sections map[string]json.RawMessage
+				if err := json.Unmarshal(data, &sections); err != nil {
 					t.Fatal(err)
 				}
-			case "version":
-				write(t, path, strings.Replace(string(settingsBytes(settings)), "STATE_VERSION="+settingsVersion, "STATE_VERSION=4", 1))
-			case "boolean":
-				write(t, path, strings.Replace(string(settingsBytes(settings)), "\"Concise\":false", "\"Concise\":\"wrong\"", 1))
-			case "duplicate":
-				write(t, path, string(settingsBytes(settings))+"PROVIDERS=claude\n")
-			case "inventory":
-				write(t, filepath.Join(s.Root, "config/inventory.json"), "{}")
-			case "inventory-version", "inventory-trailing":
-				inventoryPath := filepath.Join(s.Root, "config/inventory.json")
-				data, err := os.ReadFile(inventoryPath)
+				delete(sections, strings.TrimPrefix(change, "missing "))
+				updated, err := json.Marshal(sections)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if change == "inventory-version" {
-					write(t, inventoryPath, strings.Replace(string(data), `"schema_version": 3`, `"schema_version": 2`, 1))
-				} else {
-					write(t, inventoryPath, string(data)+"{}")
-				}
+				write(t, path, string(updated))
+			case "boolean":
+				write(t, path, strings.Replace(string(data), `"concise": false`, `"concise": "wrong"`, 1))
+			case "unknown field":
+				write(t, path, strings.Replace(string(data), `"concise":`, `"typo":`, 1))
+			case "trailing":
+				write(t, path, string(data)+"{}")
 			case "state-link":
 				if err := os.Rename(path, path+".original"); err != nil {
 					t.Fatal(err)

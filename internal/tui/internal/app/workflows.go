@@ -24,12 +24,12 @@ func (m *Model) workflowKey(key string) {
 				_, height := m.ViewportSize()
 				step *= max(1, height-1)
 			}
-			m.Cursor = min(len(session.Guides)-1, max(0, m.Cursor+step))
+			m.Cursor = min(len(m.Guides)-1, max(0, m.Cursor+step))
 			return
 		}
 		width, height := m.ViewportSize()
 		if !page {
-			count := len(session.Guides[m.WorkflowIndex].Entries())
+			count := len(m.Guides[m.WorkflowIndex].Entries())
 			index := min(count-1, max(0, m.WorkflowStepIndex+step))
 			if index != m.WorkflowStepIndex {
 				m.WorkflowStepIndex, m.WorkflowScroll = index, 0

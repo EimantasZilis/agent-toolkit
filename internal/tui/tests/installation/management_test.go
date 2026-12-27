@@ -2,6 +2,7 @@ package installation_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -133,15 +134,14 @@ func TestManagementReviewAndUninstall(t *testing.T) {
 				t.Fatal("cancel did not return to Settings with Uninstall selected")
 			}
 			testkit.AssertBreadcrumb(t, m, "Home › Settings")
-			testkit.AssertFile(t, filepath.Join(root, "toolkit/config/settings.env"), true)
+			testkit.AssertFile(t, filepath.Join(root, "toolkit/config/state.json"), true)
 			m, cmd = testkit.Press(m, "enter")
 			m, _ = testkit.Complete(m, cmd)
 			m = testkit.FinishDialogs(t, m)
 			if m.Wizard || m.Status.Installed || m.Page != session.HomePage {
 				t.Fatal("uninstall did not return to fresh setup")
 			}
-			testkit.AssertFile(t, filepath.Join(root, "toolkit/config/settings.env"), false)
-			testkit.AssertFile(t, filepath.Join(root, "toolkit/config/inventory.json"), false)
+			testkit.AssertFile(t, filepath.Join(root, "toolkit/config/state.json"), false)
 		})
 	}
 }
@@ -169,12 +169,25 @@ func TestSetupCanForgetUnavailableSavedSkill(t *testing.T) {
 	m.Draft.Providers = []string{"codex"}
 	m.Draft.Requested = []string{"commit-message"}
 	m = testkit.SaveFixture(t, m)
-	path := filepath.Join(root, "toolkit/config/settings.env")
+	path := filepath.Join(root, "toolkit/config/state.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	data = []byte(strings.ReplaceAll(string(data), `"Requested":["commit-message"]`, `"Requested":["commit-message","unavailable-skill"]`))
+	var state struct {
+		Settings  install.Settings `json:"settings"`
+		Inventory json.RawMessage  `json:"inventory"`
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		t.Fatal(err)
+	}
+	profile := state.Settings.ByProvider["codex"]
+	profile.Requested = append(profile.Requested, "unavailable-skill")
+	state.Settings.ByProvider["codex"] = profile
+	data, err = json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, data, 0644); err != nil {
 		t.Fatal(err)
 	}

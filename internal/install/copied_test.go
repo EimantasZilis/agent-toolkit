@@ -113,9 +113,9 @@ func TestCopiedDevelopmentWorkingTreeAndIndependence(t *testing.T) {
 					t.Fatalf("%s ownership provenance = %+v", provider, record)
 				}
 			}
-			var inv inventory
-			invData, err := os.ReadFile(filepath.Join(s.Root, "config/inventory.json"))
-			if err != nil || json.Unmarshal(invData, &inv) != nil || inv.Source != p.Source || inv.Version != inventoryVersion {
+			var state installationState
+			invData, err := os.ReadFile(filepath.Join(s.Root, "config/state.json"))
+			if err != nil || json.Unmarshal(invData, &state) != nil || state.Inventory.Source != p.Source {
 				t.Fatalf("missing persisted provenance: %s %v", invData, err)
 			}
 			write(t, manifest, string(data)+"\nFurther dirty instructions\n")
@@ -369,7 +369,7 @@ func TestCopiedSourceSafetyAndStaleness(t *testing.T) {
 
 func TestCopiedFreshAndRefreshRollback(t *testing.T) {
 	for _, refresh := range []bool{false, true} {
-		for _, point := range []string{"after-provider:codex", "after-provider:claude", "after-settings", "after-inventory"} {
+		for _, point := range []string{"after-provider:codex", "after-provider:claude", "after-state"} {
 			name := "fresh/"
 			if refresh {
 				name = "refresh/"

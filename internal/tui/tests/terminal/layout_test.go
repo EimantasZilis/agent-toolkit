@@ -76,7 +76,7 @@ func TestAdaptiveLayoutVisibility(t *testing.T) {
 						t.Fatalf("preview hidden:\n%s", view)
 					}
 				}
-				if state == "workflow" && !strings.Contains(view, session.Guides[m.WorkflowIndex].Entries()[2].Step.Skill) {
+				if state == "workflow" && !strings.Contains(view, m.Guides[m.WorkflowIndex].Entries()[2].Step.Skill) {
 					t.Fatalf("selected workflow step hidden:\n%s", view)
 				}
 			})

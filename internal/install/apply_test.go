@@ -70,7 +70,7 @@ func TestApplyIsStableAndUninstallPreservesUserContent(t *testing.T) {
 	if !exists(filepath.Join(root, "user-skill/SKILL.md")) {
 		t.Fatal("removed user skill")
 	}
-	if exists(filepath.Join(s.Root, "config/settings.env")) || exists(filepath.Join(s.Root, "config/inventory.json")) {
+	if exists(filepath.Join(s.Root, "config/state.json")) {
 		t.Fatal("uninstall retained saved state")
 	}
 }
@@ -109,7 +109,7 @@ func TestStaleForgedAndUnconfirmedApply(t *testing.T) {
 			if _, err := s.Apply(context.Background(), p, Confirmations{}); err == nil {
 				t.Fatal("accepted invalid apply")
 			}
-			if exists(filepath.Join(s.Root, "config/settings.env")) {
+			if exists(filepath.Join(s.Root, "config/state.json")) {
 				t.Fatal("rejected apply wrote state")
 			}
 		})
@@ -117,7 +117,7 @@ func TestStaleForgedAndUnconfirmedApply(t *testing.T) {
 }
 
 func TestTransactionRollbackAcrossProvidersAndState(t *testing.T) {
-	for _, point := range []string{"after-provider:codex", "after-provider:claude", "after-settings", "after-inventory"} {
+	for _, point := range []string{"after-provider:codex", "after-provider:claude", "after-state"} {
 		t.Run(point, func(t *testing.T) {
 			s := testService(t)
 			base := Settings{
@@ -184,7 +184,7 @@ func TestCancellationRollsBack(t *testing.T) {
 		t.Fatalf("cancellation = %v", err)
 	}
 	root, _ := s.destinations("codex")
-	if exists(filepath.Join(root, "commit-message")) || exists(filepath.Join(s.Root, "config/settings.env")) {
+	if exists(filepath.Join(root, "commit-message")) || exists(filepath.Join(s.Root, "config/state.json")) {
 		t.Fatal("canceled apply survived")
 	}
 }
@@ -279,14 +279,14 @@ func TestFailedRecoveryRetainsOriginalBackups(t *testing.T) {
 		},
 	}
 	applyFor(t, s, previewFor(t, s, Request{Intent: Configure, Desired: settings}))
-	before, err := os.ReadFile(filepath.Join(s.Root, "config/settings.env"))
+	before, err := os.ReadFile(filepath.Join(s.Root, "config/state.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	settings.ByProvider["codex"] = ProviderSettings{Requested: []string{"pr-comment"}}
 	p := previewFor(t, s, Request{Intent: Configure, Desired: settings})
 	s.fail = func(at string) error {
-		if at == "after-settings" || at == "rollback:"+filepath.Join(s.Root, "config/settings.env") {
+		if at == "after-state" || at == "rollback:"+filepath.Join(s.Root, "config/state.json") {
 			return errors.New("injected failure")
 		}
 		return nil

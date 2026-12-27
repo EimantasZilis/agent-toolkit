@@ -16,15 +16,18 @@ var providerIDs = [...]string{"codex", "claude"}
 
 // Settings holds the enabled providers, their preferences, and shared artifact storage.
 type Settings struct {
-	Providers  []string
-	ByProvider map[string]ProviderSettings
-	Output     string
+	Providers  []string                    `json:"providers"`
+	ByProvider map[string]ProviderSettings `json:"by_provider"`
+	Output     string                      `json:"markdown_output_path"`
 }
 
 // ProviderSettings holds independent skill and guidance preferences.
 type ProviderSettings struct {
-	Requested, Retained                  []string
-	Concise, FullTemplate, Documentation bool
+	Requested     []string `json:"requested"`
+	Retained      []string `json:"retained"`
+	Concise       bool     `json:"concise"`
+	FullTemplate  bool     `json:"full_template"`
+	Documentation bool     `json:"documentation"`
 }
 
 // ForProvider returns a copy of a provider's preferences for editing.
