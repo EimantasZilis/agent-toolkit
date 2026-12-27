@@ -142,5 +142,6 @@ installation routes, and development workflow fit together.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for repository rules. Run `make verify`
+Edit workflow definitions and skill group descriptions in [.agents/catalog/](.agents/catalog/).
+See [CONTRIBUTING.md](CONTRIBUTING.md#adding-or-changing-a-skill) for the authoring steps. Run `make verify`
 to check the catalog, packages, and isolated installations for both providers.

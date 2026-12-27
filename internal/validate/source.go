@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/EimantasZilis/agent-toolkit/internal/catalog"
+	"github.com/EimantasZilis/agent-toolkit/internal/tui/workflow"
 )
 
 var links = regexp.MustCompile(`\[[^\]]*\]\(([^)]+)\)`)
@@ -83,11 +84,14 @@ func Source(root string) error {
 		if err != nil {
 			return err
 		}
+		if strings.TrimSpace(skill.Description) == "" {
+			return fmt.Errorf("%s/SKILL.md: missing description", skill.Key)
+		}
 		if err := metadata(string(data), skill.Name); err != nil {
 			return fmt.Errorf("%s: %w", skill.Key, err)
 		}
 	}
-	return nil
+	return workflow.Validate(os.DirFS(filepath.Join(c.Root, ".agents", "catalog")), c)
 }
 
 func metadata(text, name string) error {

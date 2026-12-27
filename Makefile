@@ -15,3 +15,7 @@ test:
 
 smoke-source:
 	go run ./cmd/agent-toolkit smoke-source
+
+.PHONY: workflow-index
+workflow-index:
+	go run ./cmd/workflow-index

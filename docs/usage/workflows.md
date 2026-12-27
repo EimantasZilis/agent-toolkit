@@ -16,13 +16,15 @@ a change, implement it, and prepare a pull request, including its description.
 A separate guide covers reviewing a pull request. Start at the stage whose
 input you already have.
 
+<!-- workflow-index:start -->
 | Workflow | Skill sequence |
 | --- | --- |
 | Scope a feature | `quick-plan` (optional) → `requirements-to-tickets` |
-| Plan a change | `ticket-context` (optional) → `ticket-to-plan` → `plan-review` (optional repeat review) |
+| Plan a change | `ticket-context` (optional) → `ticket-to-plan` → `plan-review` (optional) |
 | Implement a plan | `next-commit` → `commit-message`, or `next-phase` |
 | Prepare a pull request | `review-branch` → `test-cases` → `pr-description` |
 | Review a pull request | `review-branch` → `pr-comment` |
+<!-- workflow-index:end -->
 
 `ticket-to-plan` includes the initial `plan-review` checkpoint. Invoke
 `plan-review` separately after revisions or when another readiness check is

@@ -4,7 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/EimantasZilis/agent-toolkit/internal/catalog"
+	"github.com/EimantasZilis/agent-toolkit/internal/tui/skills"
 )
 
 func fixture(t *testing.T) string {
@@ -114,5 +118,50 @@ func TestIsolatedVerification(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "config")); !os.IsNotExist(err) {
 		t.Fatal("verification wrote source settings")
+	}
+}
+
+func TestStandaloneSkillChanges(t *testing.T) {
+	root := fixture(t)
+	for _, description := range []string{"Initial summary", "Revised summary"} {
+		put(t, root, ".agents/skills/review/example/SKILL.md", "---\nname: example\ndescription: "+description+"\n---\n")
+		if err := Source(root); err != nil {
+			t.Fatal(err)
+		}
+		c, err := catalog.Load(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := skills.FromCatalog(c).Matching(nil, description)
+		if len(rows) != 1 || rows[0].Name != "example" || rows[0].Description != description {
+			t.Fatalf("browser search for %q: %v", description, rows)
+		}
+	}
+	put(t, root, ".agents/skills/new-group/another/SKILL.md", "---\nname: another\ndescription: Test group\n---\n")
+	if err := Source(root); err == nil || !strings.Contains(err.Error(), `groups.json: missing description for group "new-group"`) {
+		t.Fatalf("new group: %v", err)
+	}
+}
+
+func TestInvalidWorkflowContent(t *testing.T) {
+	const step = `{"skill":"plan-review","description":"Review","requires":"Plan","returns":"Findings","when":"After planning","prompt":"Review plan"}`
+	guide := func(steps string) string { return `{"name":"Example","purpose":"Review","steps":[` + steps + `]}` }
+	for _, tc := range []struct{ name, data, want string }{
+		{"malformed", "[", "workflows.json"},
+		{"typo", `[{"purpsoe":"Test"}]`, "purpsoe"},
+		{"duplicate workflow", "[" + guide(step) + "," + guide(step) + "]", "duplicate"},
+		{"duplicate skill", "[" + guide(step+","+step) + "]", "duplicate step"},
+		{"missing skill", "[" + guide(strings.Replace(step, "plan-review", "missing-skill", 1)) + "]", "missing-skill"},
+		{"empty guide", "[" + guide("") + "]", "at least one step"},
+		{"missing prompt", "[" + guide(strings.Replace(step, "Review plan", " ", 1)) + "]", "missing prompt"},
+		{"empty path", "[" + guide(`{"alternatives":[{"name":"First","steps":[]},{"name":"Second","steps":[]}]}`) + "]", `path "First"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := fixture(t)
+			put(t, root, ".agents/catalog/workflows.json", tc.data)
+			if err := Source(root); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
 	}
 }

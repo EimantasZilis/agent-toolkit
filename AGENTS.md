@@ -135,20 +135,9 @@ Claude; follow the provider-neutral source format and provider-specific adapter
 rules in [CONTRIBUTING.md](CONTRIBUTING.md). When adding or editing skills,
 keep [README.md](README.md) up to date with the skills and their summaries.
 
-When adding a skill, assess how it fits existing workflows and whether it
-creates a useful new skill combination. Add or update the relevant TUI workflow
-guides and the [workflow documentation](docs/usage/workflows.md), keeping their
-skill sequences, optional steps, handoffs, and order of use aligned. Extend an
-existing guide when appropriate rather than duplicating it. Standalone skills
-do not need an artificial workflow.
-
-When adding a skill group or adding, moving, or amending skills, review the
-affected group descriptions in `internal/tui/internal/screen/skill_description.go` and update
-them as part of the same change whenever the group's scope or purpose changes.
-Add a description for every new group. Describe what the group represents,
-starting with a brief purpose statement followed by a little supporting context;
-do not merely summarize its current skills. Make these updates automatically
-within the task rather than leaving them as a follow-up suggestion.
+When adding, moving, or amending skills, follow
+[Adding or changing a skill](CONTRIBUTING.md#adding-or-changing-a-skill).
+Review affected workflow steps, handoffs, and group descriptions in the same change.
 
 Run `make verify` before reporting a structural change complete.
 This covers skills, tooling, provider adapters, and installation contracts.

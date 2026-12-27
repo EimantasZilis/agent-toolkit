@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -552,46 +551,8 @@ func TestWorkflowDocumentationMatchesMenu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, section, ok := strings.Cut(string(content), "## Workflows available in the TUI\n")
-	if !ok {
-		t.Fatal("workflow index missing")
-	}
-	section, _, _ = strings.Cut(section, "\n## ")
-	skillPattern := regexp.MustCompile("`([^`]+)`")
-	documented := map[string][]string{}
-	var order []string
-	for _, line := range strings.Split(section, "\n") {
-		if !strings.HasPrefix(line, "| ") {
-			continue
-		}
-		columns := strings.Split(line, "|")
-		name := strings.TrimSpace(columns[1])
-		if name == "Workflow" || name == "---" {
-			continue
-		}
-		if _, exists := documented[name]; exists {
-			t.Fatalf("duplicate documented workflow %q", name)
-		}
-		var names []string
-		for _, match := range skillPattern.FindAllStringSubmatch(columns[2], -1) {
-			names = append(names, match[1])
-		}
-		documented[name] = names
-		order = append(order, name)
-	}
-	if len(documented) != len(session.Guides) {
-		t.Fatalf("documented %d workflows, menu has %d", len(documented), len(session.Guides))
-	}
-	for i, guide := range session.Guides {
-		if order[i] != guide.Name {
-			t.Fatalf("workflow %d: menu has %q, documentation has %q", i, guide.Name, order[i])
-		}
-		want, exists := documented[guide.Name]
-		if !exists {
-			t.Fatalf("menu workflow %q is undocumented", guide.Name)
-		}
-		if got := workflow.Skills(guide.Steps); !slices.Equal(got, want) {
-			t.Fatalf("%s: menu skills %v differ from documented sequence %v", guide.Name, got, want)
-		}
+	want := "<!-- workflow-index:start -->\n" + workflow.IndexTable(session.Guides) + "<!-- workflow-index:end -->"
+	if !strings.Contains(string(content), want) {
+		t.Fatal("workflow index is stale: run make workflow-index")
 	}
 }

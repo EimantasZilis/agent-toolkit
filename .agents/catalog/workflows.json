@@ -1,0 +1,165 @@
+[
+  {
+    "name": "Scope a feature",
+    "purpose": "Investigate an uncertain idea and split a build-worthy brief into tickets.",
+    "steps": [
+      {
+        "description": "Investigate feasibility before deciding to build.",
+        "skill": "quick-plan",
+        "when": "Use when feasibility or a technical unknown blocks a decision to build.",
+        "prompt": "Use quick-plan to investigate <question>, excluding <out-of-scope work>.",
+        "requires": "A decision to investigate, relevant context, and exclusions.",
+        "returns": "Evidence and one recommendation: proceed, requirements-to-tickets, or abandon.",
+        "next": "Continue only if the evidence supports building; use requirements-to-tickets when ticket boundaries are needed.",
+        "optional": true
+      },
+      {
+        "description": "Split a feature brief into focused tickets.",
+        "skill": "requirements-to-tickets",
+        "when": "Use when a feature brief needs focused ticket boundaries before implementation planning.",
+        "prompt": "Use requirements-to-tickets to split <brief> into focused Markdown tickets.",
+        "requires": "The intended outcome, users, constraints, and any feasibility findings.",
+        "returns": "Self-contained tickets with acceptance criteria and dependencies.",
+        "next": "Choose a ticket, then follow Plan a change; add ticket-context when repository context is needed."
+      }
+    ]
+  },
+  {
+    "name": "Plan a change",
+    "purpose": "Turn a ticket into a reviewed implementation plan.",
+    "steps": [
+      {
+        "description": "Understand the ticket and repository.",
+        "skill": "ticket-context",
+        "when": "Use when domain rules or repository code paths need explanation.",
+        "prompt": "Use ticket-context for <ticket>.",
+        "requires": "A ticket path or link.",
+        "returns": "An explanation of the ticket and how it fits into the repository.",
+        "optional": true
+      },
+      {
+        "description": "Create an implementation plan.",
+        "skill": "ticket-to-plan",
+        "when": "Use when a ticket is ready to turn into an implementation plan.",
+        "prompt": "Use ticket-to-plan for <ticket>, using <context> if available.",
+        "requires": "A ticket path or link; the context brief if created.",
+        "returns": "After scope confirmation, a planning README and phase files checked with plan-review.",
+        "next": "Resolve review findings and open decisions before implementation."
+      },
+      {
+        "description": "Check whether a plan is ready to implement.",
+        "skill": "plan-review",
+        "when": "Use after revising a plan or when it needs another readiness check. ticket-to-plan already includes the initial review.",
+        "prompt": "Use plan-review for <planning-readme>.",
+        "requires": "An implementation plan and its linked phase files.",
+        "returns": "Readiness findings covering scope, dependencies, validation, and risks.",
+        "next": "Resolve findings, then choose next-commit or next-phase.",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "name": "Implement a plan",
+    "purpose": "Implement a plan on a feature branch. When installed, generic-coding-standards helps avoid duplicated rules.",
+    "steps": [
+      {
+        "alternatives": [
+          {
+            "name": "Work one unit at a time",
+            "steps": [
+              {
+                "description": "Implement one unit; commit separately.",
+                "skill": "next-commit",
+                "when": "Use when you want to implement one planned unit and review it before committing.",
+                "prompt": "Use next-commit with <planning-readme>.",
+                "requires": "A reviewed planning README and a clean feature branch.",
+                "returns": "The next planned change implemented and checked, ready for you to commit.",
+                "next": "Inspect and stage changes before using commit-message."
+              },
+              {
+                "description": "Draft a message for staged changes.",
+                "skill": "commit-message",
+                "when": "Use after inspecting and staging changes, before creating a commit.",
+                "prompt": "Use commit-message for my staged changes.",
+                "requires": "Changes you have inspected and staged.",
+                "returns": "A commit message for your staged changes.",
+                "next": "Commit separately, then repeat for the next unit."
+              }
+            ]
+          },
+          {
+            "name": "Complete an entire phase",
+            "steps": [
+              {
+                "description": "Implement and commit an entire phase.",
+                "skill": "next-phase",
+                "when": "Use when you want to implement and commit every remaining unit in the current phase.",
+                "prompt": "Use next-phase with <planning-readme>.",
+                "requires": "A reviewed planning README and a clean feature branch.",
+                "returns": "The current phase implemented, checked, and committed locally.",
+                "next": "Repeat for remaining phases; commits remain local."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Prepare a pull request",
+    "purpose": "Gather evidence for a pull request. When installed, generic-coding-standards checks for gaps in tests.",
+    "steps": [
+      {
+        "description": "Find issues before merging.",
+        "skill": "review-branch",
+        "when": "Use when committed work is ready for review before merging.",
+        "prompt": "Use review-branch against main, using <ticket> and <planning-readme>.",
+        "requires": "A committed feature branch and a base branch; a ticket or plan if available.",
+        "returns": "Issues to fix before merging with explanations.",
+        "next": "Resolve findings, validate, commit, and repeat review."
+      },
+      {
+        "description": "Prepare manual tests to run separately.",
+        "skill": "test-cases",
+        "when": "Use when reviewed changes need manual validation before publication.",
+        "prompt": "Use test-cases for this branch against main, using <ticket> and <planning-readme>.",
+        "requires": "The changed branch and base branch, plus the ticket or specification.",
+        "returns": "Manual test cases for behavior that's hard to automate, with steps and expected results.",
+        "next": "Run the cases and record results; fix and re-review failures."
+      },
+      {
+        "description": "Draft the pull request description.",
+        "skill": "pr-description",
+        "when": "Use when the change is complete and validation results are recorded.",
+        "prompt": "Use pr-description for this change, using the ticket, diff, and recorded validation results.",
+        "requires": "The completed changes, ticket or plan, and recorded validation results.",
+        "returns": "A pull request description explaining the changes and checks performed.",
+        "next": "Publish separately."
+      }
+    ]
+  },
+  {
+    "name": "Review a pull request",
+    "purpose": "Draft review comments. When installed, generic-coding-standards checks for hidden state changes and duplicated rules.",
+    "steps": [
+      {
+        "description": "Find issues before merging.",
+        "skill": "review-branch",
+        "when": "Use when a pull request is ready for review.",
+        "prompt": "Use review-branch against <base-branch>, using <ticket> and <pull-request>.",
+        "requires": "A pull request, its committed branch and base branch; ticket context if available.",
+        "returns": "Actionable findings backed by evidence, or No issues found.",
+        "next": "Choose a finding to discuss; continue with pr-comment when a reply or reformatted comment is useful."
+      },
+      {
+        "description": "Draft a focused review comment.",
+        "skill": "pr-comment",
+        "when": "Use when a finding or review discussion needs a concise teammate-facing comment.",
+        "prompt": "Use pr-comment to turn the finding above into a concise review comment.",
+        "requires": "A selected finding or review comment, plus supporting code context.",
+        "returns": "A factual Markdown comment ready to paste into the PR.",
+        "next": "Inspect the draft and post it separately."
+      }
+    ]
+  }
+]

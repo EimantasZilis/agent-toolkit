@@ -88,6 +88,25 @@ category, follow the workflow order where one exists; otherwise, order skills
 alphabetically by name. Put shared guidance before the workflow steps it
 supports, and order independent skills alphabetically.
 
+## Adding or changing a skill
+
+The Skills browser discovers each skill from its directory and reads its
+description from `SKILL.md`. Update the README summary when its purpose changes.
+Review the provider and dependency registries above when their behavior changes.
+
+- For a new category, add its purpose to
+  [groups.json](.agents/catalog/groups.json). Update that description when
+  the group's scope changes and remove it when the last skill leaves the group.
+- Review [workflows.json](.agents/catalog/workflows.json) for relevant
+  guides when adding a skill or changing its inputs, results, or handoffs.
+  Standalone skills need only their skill definition for the TUI.
+- Each guide has a name, purpose, and ordered steps. Each skill step names
+  its skill, description, when to use it, required inputs, example prompt,
+  and result. Add optional status and next steps where applicable. Use named
+  alternative paths to show distinct sequences.
+- Run `make workflow-index` after editing workflows. Review the surrounding
+  examples and guidance, then run `make verify`.
+
 ## Test skill changes locally
 
 Use Development to try instruction and resource edits before committing. Draft

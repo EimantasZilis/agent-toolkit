@@ -7,6 +7,7 @@ import (
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/layout"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/render"
 	"github.com/EimantasZilis/agent-toolkit/internal/tui/skills"
+	"github.com/EimantasZilis/agent-toolkit/internal/tui/workflow"
 )
 
 func (m Screen) SkillsPreviewVisible() bool {
@@ -22,23 +23,7 @@ func (m Screen) focusedSkillName() string {
 }
 
 func SkillGroupDescription(category string) string {
-	switch category {
-	case "coding":
-		return "Use the same checks when writing and reviewing code in any language. Look for unclear names, duplicated rules, and unhandled failures. Language packs add local idioms."
-	case "implementation":
-		return "Implement and build features. Carry planned work through to working code in manageable steps, with verification and progress tracking."
-	case "other":
-		return "Miscellaneous skills that do not fit another group. Covers specialized tasks outside the main development workflows; each skill defines its own purpose and when to use it."
-	case "productivity":
-		return "Tools for everyday development tasks. Reduce routine effort and improve communication, documentation, and the presentation of work."
-	case "review":
-		return "Assess the quality and readiness of proposed changes. Examine plans and code for gaps, defects, and maintainability concerns, and provide actionable feedback before work proceeds."
-	case "scoping":
-		return "Define and plan the scope of work. Clarify goals, requirements, and constraints, then organize the work into practical steps with clear outcomes."
-	case "security":
-		return "Security assessment and risk reduction. Identify vulnerabilities and unsafe practices, assess their impact, and guide remediation across code and dependencies."
-	}
-	return "Skills grouped under " + category + "."
+	return workflow.GroupDescription(category)
 }
 
 func (m Screen) focusedSkillDescription() string {
