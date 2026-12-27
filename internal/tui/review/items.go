@@ -25,13 +25,12 @@ type item struct {
 func Build(before install.Settings, preview install.Preview, outputPaths []string) Items {
 	items := operationItems(preview)
 	after := preview.Desired
-	providers := slices.Clone(before.Providers)
-	for _, id := range after.Providers {
-		if !slices.Contains(providers, id) {
-			providers = append(providers, id)
-		}
+	providers := slices.Concat(before.Providers, after.Providers)
+	for _, op := range preview.Operations {
+		providers = append(providers, op.Provider)
 	}
 	slices.Sort(providers)
+	providers = slices.Compact(providers)
 	for _, id := range providers {
 		oldEnabled, newEnabled := slices.Contains(before.Providers, id), slices.Contains(after.Providers, id)
 		if oldEnabled != newEnabled {

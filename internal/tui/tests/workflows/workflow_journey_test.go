@@ -45,7 +45,7 @@ func TestWorkflowJourneyInstalledStatusAndSessionHandoff(t *testing.T) {
 			b := &recordedJourneyBackend{Service: m.Backend}
 			m.Backend = b
 			m.Width, m.Height = size[0], size[1]
-			m.WorkflowIndex = 1 // Plan a change.
+			m.Content = testkit.FixtureContent()
 			m = testkit.PressKeys(m, "enter", "enter", "down", "pgdown")
 			step, scroll, route := m.WorkflowStepIndex, m.WorkflowScroll, m.PageBreadcrumb()
 			if len(b.calls) != 0 || m.Dirty() {

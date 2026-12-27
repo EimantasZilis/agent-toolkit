@@ -27,7 +27,7 @@ func TestPageBreadcrumbHierarchy(t *testing.T) {
 		{name: "setup settings", page: 2, configure: func(m *app.Model) { m.Wizard = true }, want: "Home › Set up › Customize settings"},
 		{name: "setup review", page: 3, want: "Home › Set up › Review installation"},
 		{name: "workflows", page: session.WorkflowsPage, want: "Home › Workflows"},
-		{name: "workflow", page: session.WorkflowsPage, configure: func(m *app.Model) { m.WorkflowOpen = true }, want: "Home › Workflows › " + testkit.Content(t).Guides[0].Name},
+		{name: "workflow", page: session.WorkflowsPage, configure: func(m *app.Model) { m.WorkflowOpen = true }, want: "Home › Workflows › " + testkit.FixtureContent().Guides[0].Name},
 		{name: "help", page: 1, configure: func(m *app.Model) { m.SetOverlayFlag(session.HelpOverlay, true) }, want: "Home › Set up › Skills › Keyboard help"},
 		{name: "error", page: session.ManagementPage, configure: func(m *app.Model) { m.SetOverlayFlag(session.ErrorOverlay, true) }, want: "Home › Settings › Agents › Operation error"},
 		{name: "conflict", page: session.ManagementPage, configure: func(m *app.Model) { m.SetOverlayFlag(session.ConflictOverlay, true) }, want: "Home › Settings › Agents › Installation blocked"},
@@ -66,7 +66,7 @@ func TestPageBreadcrumbHierarchy(t *testing.T) {
 }
 
 func TestWorkflowBreadcrumbNavigation(t *testing.T) {
-	for index, workflow := range testkit.Content(t).Guides {
+	for index, workflow := range testkit.FixtureContent().Guides {
 		t.Run(workflow.Name, func(t *testing.T) {
 			m, _ := testkit.Workflow(t)
 			m.Cursor = index

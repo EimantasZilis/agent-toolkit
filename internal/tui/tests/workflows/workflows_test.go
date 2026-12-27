@@ -21,7 +21,7 @@ import (
 )
 
 func TestWorkflowNavigation(t *testing.T) {
-	for index := range testkit.Content(t).Guides {
+	for index := range testkit.FixtureContent().Guides {
 		m, b := testkit.Workflow(t)
 		m.Width, m.Height, m.Cursor = 80, 24, index
 		draft := m.Draft.Clone()
@@ -60,7 +60,7 @@ func TestWorkflowNavigation(t *testing.T) {
 }
 
 func TestWorkflowStagingAndReview(t *testing.T) {
-	for index := range testkit.Content(t).Guides {
+	for index := range testkit.FixtureContent().Guides {
 		m, b := testkit.Workflow(t)
 		m.Saved.ByProvider["codex"] = install.ProviderSettings{Requested: []string{"concise-output"}}
 		m.Draft = session.NewDraft(m.Saved)
@@ -125,7 +125,7 @@ func TestUnavailableWorkflowDoesNotPartiallyStage(t *testing.T) {
 
 func TestWorkflowContentAndLayouts(t *testing.T) {
 	for _, size := range [][2]int{{4, 5}, {24, 12}, {40, 24}, {80, 18}, {80, 24}, {120, 24}, {120, 12}, {120, 5}} {
-		for index := range testkit.Content(t).Guides {
+		for index := range testkit.FixtureContent().Guides {
 			t.Run(fmt.Sprintf("%dx%d/%d", size[0], size[1], index), func(t *testing.T) {
 				m, _ := testkit.Workflow(t)
 				m.Width, m.Height, m.Cursor = size[0], size[1], index
@@ -260,7 +260,7 @@ func TestWorkflowDescriptionStyle(t *testing.T) {
 }
 
 func TestWorkflowStepRequirementsAndResults(t *testing.T) {
-	for index := range testkit.Content(t).Guides {
+	for index := range testkit.FixtureContent().Guides {
 		m, _ := testkit.Workflow(t)
 		m.WorkflowIndex = index
 		for selected, entry := range m.Guides[m.WorkflowIndex].Entries() {
@@ -553,7 +553,7 @@ func TestWorkflowDocumentationMatchesMenu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "<!-- workflow-index:start -->\n" + workflow.IndexTable(testkit.Content(t).Guides) + "<!-- workflow-index:end -->"
+	want := "<!-- workflow-index:start -->\n" + workflow.IndexTable(testkit.CheckoutContent(t).Guides) + "<!-- workflow-index:end -->"
 	if !strings.Contains(string(content), want) {
 		t.Fatal("workflow index is stale: run make workflow-index")
 	}

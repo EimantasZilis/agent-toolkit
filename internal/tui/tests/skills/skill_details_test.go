@@ -95,7 +95,7 @@ func TestWorkflowOmitsManagementDetails(t *testing.T) {
 	if !strings.Contains(m.SkillDetails("plan-review", roles), "Required by the installed ticket-to-plan skill") {
 		t.Fatal("management dependency explanation missing")
 	}
-	for _, workflow := range testkit.Content(t).Guides {
+	for _, workflow := range testkit.FixtureContent().Guides {
 		t.Run(workflow.Name, func(t *testing.T) {
 			m.WorkflowSetup = true
 			for _, role := range []string{"requested", "required", "retained", "automatic", ""} {
@@ -112,8 +112,10 @@ func TestSkillGroupDescriptionsAndStablePanes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	content := testkit.CheckoutContent(t)
 	for _, width := range []int{40, 80, 110, 180} {
 		m, _ := testkit.Ready(t, false)
+		m.Content = content
 		m.Catalog, m.Page, m.Width, m.Height = skills.FromCatalog(c), session.SkillsPage, width, 30
 		for _, item := range m.Catalog {
 			m.Expanded[item.Category] = true

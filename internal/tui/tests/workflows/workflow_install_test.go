@@ -13,7 +13,7 @@ import (
 )
 
 func TestWorkflowInstalledSkillsAreReadOnly(t *testing.T) {
-	for index := range testkit.Content(t).Guides {
+	for index := range testkit.FixtureContent().Guides {
 		m, _ := testkit.Workflow(t)
 		m.Cursor = index
 		m.Saved.ByProvider["codex"] = install.ProviderSettings{Requested: []string{"concise-output", "commit-message"}}

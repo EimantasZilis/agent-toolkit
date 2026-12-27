@@ -11,7 +11,7 @@ import (
 )
 
 func TestWorkflowSkillSelectionScope(t *testing.T) {
-	for index, workflow := range testkit.Content(t).Guides {
+	for index, workflow := range testkit.FixtureContent().Guides {
 		t.Run(workflow.Name, func(t *testing.T) {
 			m, _ := testkit.Workflow(t)
 			m.Saved.Providers = []string{"codex", "claude"}

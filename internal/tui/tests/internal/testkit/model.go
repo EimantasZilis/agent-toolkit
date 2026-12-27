@@ -56,7 +56,7 @@ func Ready(t *testing.T, wizard bool) (app.Model, *FakeBackend) {
 	t.Helper()
 	b := &FakeBackend{}
 	m := app.New(b, t.TempDir())
-	m.Content = Content(t)
+	m.Content = FixtureContent()
 	m.Loaded, m.Wizard, m.Page = true, wizard, 0
 	m.Operation = session.IdleOperation
 	m.Saved = install.Settings{Providers: []string{"codex"}, ByProvider: map[string]install.ProviderSettings{"codex": {}}}

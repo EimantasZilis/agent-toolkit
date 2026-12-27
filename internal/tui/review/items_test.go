@@ -94,3 +94,24 @@ func TestReviewShowsPreferenceOnlyChanges(t *testing.T) {
 		t.Fatal("guidance and settings duplicated")
 	}
 }
+
+func TestReviewShowsGuidanceRemovalOutsideConfiguredProviders(t *testing.T) {
+	for _, action := range []string{"strip-guidance", "remove-guidance"} {
+		t.Run(action, func(t *testing.T) {
+			const path = "/claude/CLAUDE.md"
+			preview := install.Preview{
+				Desired:    install.Settings{Providers: []string{"codex"}},
+				Operations: []install.Operation{{Provider: "claude", Name: "guidance", Action: action, Path: path}},
+				Changes:    []install.ContentChange{{Provider: "claude", Name: "guidance", Path: path}},
+			}
+			items := Build(install.Settings{}, preview, nil)
+			if len(items) != 2 || items[0].name != "Agent configuration" {
+				t.Fatalf("expected Codex setup and Claude guidance removal: %+v", items)
+			}
+			removal := items[1]
+			if removal.Group != "Remove" || removal.provider != "claude" || removal.destination != path || len(removal.changes) != 1 {
+				t.Fatalf("incomplete guidance removal: %+v", removal)
+			}
+		})
+	}
+}
