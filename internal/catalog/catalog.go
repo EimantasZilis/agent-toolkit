@@ -93,6 +93,20 @@ func readRows(path string, comments bool) ([][]string, error) {
 	return rows, s.Err()
 }
 
+func (c *Catalog) validateMembers(registry, name string, members []string) error {
+	seen := map[string]bool{}
+	for _, member := range members {
+		if seen[member] {
+			return fmt.Errorf("%s: %s repeats skill %q", registry, name, member)
+		}
+		if _, err := c.Lookup(member); err != nil {
+			return fmt.Errorf("%s: %s: %w", registry, name, err)
+		}
+		seen[member] = true
+	}
+	return nil
+}
+
 func (c *Catalog) loadRegistries() error {
 	for _, registry := range []string{"bundles.txt", "dependencies.txt", "markdown-output-skills.txt", "providers/claude/explicit-only.txt"} {
 		rows, err := readRows(filepath.Join(c.Root, ".agents", registry), registry == "bundles.txt" || registry == "dependencies.txt")
@@ -111,23 +125,19 @@ func (c *Catalog) loadRegistries() error {
 				if !identity.MatchString(name) || c.Bundles[name] != nil || len(row) < 2 {
 					return fmt.Errorf("invalid bundle: %s", name)
 				}
-				for _, member := range row[1:] {
-					if _, err := c.Lookup(member); err != nil {
-						return err
-					}
+				if err := c.validateMembers(registry, name, row[1:]); err != nil {
+					return err
 				}
 				c.Bundles[name] = append([]string(nil), row[1:]...)
 			case "dependencies.txt":
 				if _, err := c.Lookup(name); err != nil {
-					return err
+					return fmt.Errorf("%s: %w", registry, err)
 				}
 				if len(row) < 2 {
 					return fmt.Errorf("empty dependencies: %s", name)
 				}
-				for _, member := range row[1:] {
-					if _, err := c.Lookup(member); err != nil {
-						return err
-					}
+				if err := c.validateMembers(registry, name, row[1:]); err != nil {
+					return err
 				}
 				c.Skills[c.byName[name]].Helpers = append([]string(nil), row[1:]...)
 			case "markdown-output-skills.txt":
@@ -135,7 +145,7 @@ func (c *Catalog) loadRegistries() error {
 					return fmt.Errorf("invalid output entry: %v", row)
 				}
 				if _, err := c.Lookup(name); err != nil {
-					return err
+					return fmt.Errorf("%s: %w", registry, err)
 				}
 				c.Skills[c.byName[name]].Output = true
 			default:

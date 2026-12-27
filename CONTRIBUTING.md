@@ -70,8 +70,8 @@ Validate selective and full-catalog installation for both providers with `make v
 ## Markdown artifact outputs
 
 Skills that write Markdown must follow the installed output-location policy.
-When no path is supplied, write beneath the current repository's branch and
-skill directory in repo-local mode, or beneath the configured
+When no path is supplied, write beneath the current repository's skill and
+branch directory in repo-local mode, or beneath the configured
 `<output-root>/<repo>/<skill>/<branch>/` hierarchy in external mode. Explicit
 user-provided paths always win. Keep all files from one invocation beneath the
 skill directory, avoid overwriting existing artifacts, and report the exact
@@ -87,6 +87,25 @@ grouped by category, with categories ordered alphabetically. Within each
 category, follow the workflow order where one exists; otherwise, order skills
 alphabetically by name. Put shared guidance before the workflow steps it
 supports, and order independent skills alphabetically.
+
+## Adding or changing a skill
+
+The Skills browser discovers each skill from its directory and reads its
+description from `SKILL.md`. Update the README summary when its purpose changes.
+Review the provider and dependency registries above when their behavior changes.
+
+- For a new category, add its purpose to
+  [groups.json](.agents/catalog/groups.json). Update that description when
+  the group's scope changes and remove it when the last skill leaves the group.
+- Review [workflows.json](.agents/catalog/workflows.json) for relevant
+  guides when adding a skill or changing its inputs, results, or handoffs.
+  Standalone skills need only their skill definition for the TUI.
+- Each guide has a name, purpose, and ordered steps. Each skill step names
+  its skill, description, when to use it, required inputs, example prompt,
+  and result. Add optional status and next steps where applicable. Use named
+  alternative paths to show distinct sequences.
+- Run `make workflow-index` after editing workflows. Review the surrounding
+  examples and guidance, then run `make verify`.
 
 ## Test skill changes locally
 
@@ -161,6 +180,13 @@ installation; follow the [build](docs/maintenance/build-native.md) and
 
 ## TUI presentation
 
+The terminal entry point lives in `internal/tui/run.go`. Within
+`internal/tui/internal/`, `app` dispatches Bubble Tea events and installation
+commands, `screen` renders pages and computes available controls, and `session`
+owns editable preferences and navigation state. Place component tests beside
+their package. Cross-screen behavior is tested by feature in `internal/tui/tests/`.
+
+
 Render the app title and exactly one breadcrumb trail together on one shared
 header row: `agent-toolkit: <breadcrumbs>`. Do not add separate title or
 breadcrumb rows. Separate this header from page content with a thin, muted
@@ -194,8 +220,9 @@ as selection changes. Use thin, muted dividers. Keep
 prose, previews, example prompts, errors, and confirmation dialogs in their
 appropriate layouts.
 
-Use bold `value` text for menu labels, `selected` for the focused label, and
-regular-weight `muted` text for the description column. At narrow widths, stack
+Use bold `value` text for menu labels and `selected` for the focused label.
+Workflow step tables show step labels and display descriptions in the preview.
+Use regular-weight `muted` text for description columns. At narrow widths, stack
 each record and indent its description two spaces beyond the label. Preserve
 indentation and styling across wrapping. Escape source text before styling;
 wrap full labels and descriptions without clipping. Verify column alignment,

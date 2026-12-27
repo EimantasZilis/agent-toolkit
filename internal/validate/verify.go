@@ -68,9 +68,15 @@ func Verify(ctx context.Context, root string) error {
 				return err
 			}
 
-			desired := install.Settings{Providers: []string{provider}, Requested: append([]string(nil), c.Bundles[selection]...), Concise: true, FullTemplate: true}
-			if selection != "all" {
-				desired.Requested = []string{selection}
+			requested := []string{selection}
+			if selection == "all" {
+				requested = c.Bundles[selection]
+			}
+			desired := install.Settings{
+				Providers: []string{provider},
+				ByProvider: map[string]install.ProviderSettings{
+					provider: {Requested: requested, Concise: true, FullTemplate: true, Documentation: true},
+				},
 			}
 			p, err := s.Preview(ctx, install.Request{Intent: install.Configure, Desired: desired})
 			if err != nil {

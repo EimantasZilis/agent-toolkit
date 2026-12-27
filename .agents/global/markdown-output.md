@@ -31,16 +31,8 @@ this order:
    branch: `<repo-root>/<producer-skill>/<branch-slug>/`.
 3. The configured centralized output directory for the current repository and
    branch: `<configured-output-root>/<repo-slug>/<producer-skill>/<branch-slug>/`.
-4. Previous branch/skill layouts beneath the same repository or configured
-   output root.
-5. A documented legacy location such as `docs/planning/`, when supported.
 
-At each producer-skill/branch location, consider artifacts directly in the
-shared directory and in its `codex/` and `claude/` subdirectories together,
-regardless of the current separation setting. Do not prefer the current
-provider. Ask the user to choose when multiple plausible artifacts match.
-Explicit output guidance may enable a provider suffix for new artifacts;
-otherwise keep the output directory shared.
+Ask the user to choose when multiple plausible artifacts match.
 
 Determine `<repo-root>` with the target repository's Git root, not the current
 working directory. Determine the branch from that repository; detached HEADs

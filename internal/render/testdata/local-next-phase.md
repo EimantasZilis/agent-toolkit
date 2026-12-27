@@ -16,7 +16,7 @@ phase files, [ ] means pending, [-] active, and [x] complete; select the active
 phase or first pending phase, then its unchecked units in order.
 
 Resolve an explicit plan path first; otherwise find the current branch's managed
-`ticket-to-plan` output, falling back to legacy `docs/planning/`. Read only the
+`ticket-to-plan` output. Read only the
 planning README first, resolve the active phase, then process its unchecked
 units in order. Resolve missing phase files, ambiguous status, scope, or
 validation before implementation. If no unchecked work remains, report that

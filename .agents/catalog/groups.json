@@ -1,0 +1,30 @@
+[
+  {
+    "name": "coding",
+    "description": "Use the same checks when writing and reviewing code in any language. Look for unclear names, duplicated rules, and unhandled failures. Language packs add local idioms."
+  },
+  {
+    "name": "implementation",
+    "description": "Implement and build features. Carry planned work through to working code in manageable steps, with verification and progress tracking."
+  },
+  {
+    "name": "other",
+    "description": "Miscellaneous skills that do not fit another group. Covers specialized tasks outside the main development workflows; each skill defines its own purpose and when to use it."
+  },
+  {
+    "name": "productivity",
+    "description": "Tools for everyday development tasks. Reduce routine effort and improve communication, documentation, and the presentation of work."
+  },
+  {
+    "name": "review",
+    "description": "Assess the quality and readiness of proposed changes. Examine plans and code for gaps, defects, and maintainability concerns, and provide actionable feedback before work proceeds."
+  },
+  {
+    "name": "scoping",
+    "description": "Define and plan the scope of work. Clarify goals, requirements, and constraints, then organize the work into practical steps with clear outcomes."
+  },
+  {
+    "name": "security",
+    "description": "Security assessment and risk reduction. Identify vulnerabilities and unsafe practices, assess their impact, and guide remediation across code and dependencies."
+  }
+]

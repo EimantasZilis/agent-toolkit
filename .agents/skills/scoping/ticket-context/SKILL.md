@@ -51,8 +51,7 @@ business record, or invent meaning that the available sources do not support.
 When an earlier context, plan, or ticket artifact is needed, resolve it with
 the installed Markdown artifact discovery policy. Prefer an explicit path,
 then the current repository and branch's managed producer-skill directory,
-then the configured centralized repository/branch/producer-skill directory;
-use legacy locations only when documented for that artifact type.
+then the configured centralized repository/producer-skill/branch directory.
 
 ## Required output
 

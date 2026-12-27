@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/EimantasZilis/agent-toolkit/internal/catalog"
 )
 
 const markerName = ".agent-toolkit-owned"
@@ -34,40 +32,8 @@ func (s *Service) owned(path string) bool {
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return false
 	}
-	marker := filepath.Join(path, markerName)
-	if err := regularOrAbsent(marker); err != nil {
-		return false
-	}
-	data, err := os.ReadFile(marker)
-	if err != nil {
-		return false
-	}
-	if strings.HasPrefix(string(data), s.Root+"\n") {
-		return true
-	}
 	_, ok := s.copiedRecord(path)
 	return ok
-}
-
-func sameLink(path, expected string) bool {
-	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&os.ModeSymlink == 0 {
-		return false
-	}
-	actual, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return false
-	}
-	want, err := filepath.EvalSymlinks(expected)
-	if err != nil || actual != want {
-		return false
-	}
-	info, err = os.Stat(expected)
-	return err == nil && info.Mode().IsRegular()
-}
-
-func (s *Service) safeSkill(skill catalog.Skill, provider, destination string) bool {
-	return s.safeCopied(destination)
 }
 
 func (s *Service) observed(provider string) ([]string, error) {
@@ -135,7 +101,7 @@ func fingerprint(path string, out *strings.Builder) error {
 
 func (s *Service) revision() (string, error) {
 	var result strings.Builder
-	paths := []string{"config/settings.env", "config/inventory.json", ".agents", "internal", "cmd", "go.mod", "go.sum"}
+	paths := []string{stateFile, ".agents", "internal", "cmd", "go.mod", "go.sum"}
 	for _, path := range paths {
 		if err := fingerprint(filepath.Join(s.Root, path), &result); err != nil {
 			return "", err
@@ -146,7 +112,7 @@ func (s *Service) revision() (string, error) {
 			return "", err
 		}
 	}
-	for _, provider := range []string{"codex", "claude"} {
+	for _, provider := range providerIDs {
 		skills, guidance := s.destinations(provider)
 		for _, path := range []string{skills, guidance, filepath.Join(filepath.Dir(guidance), markerName)} {
 			if err := fingerprint(path, &result); err != nil {
@@ -161,9 +127,6 @@ func (s *Service) revision() (string, error) {
 func (s *Service) conflictReason(path string) string {
 	record, ok := s.copiedRecord(path)
 	if !ok {
-		if s.owned(path) {
-			return "Legacy linked installation requires a separate migration review."
-		}
 		return "Ownership record is missing, invalid, or belongs to another checkout."
 	}
 	files, err := readTree(path)

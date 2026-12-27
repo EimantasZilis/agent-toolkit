@@ -28,14 +28,8 @@ selected. Choose Set up, select agents and skills, then review before applying.
 No agents or starter skills are preselected. Customize Settings afterward.
 Later launches open Home with Workflows, Skills, and Settings. Skills
 handles selection and refresh; Settings → Agents handles adding agents and toolkit removal.
-Linked-install migration is available under **Settings → Agents** when applicable.
 Complete removal is under **Settings → Uninstall**.
 See the [TUI controls](docs/usage/tui.md).
-
-Local management is interactive. The former Bash scripts and the `install`,
-`install-cli`, `update`, and `uninstall` Make targets have been removed.
-Maintainer commands validate source and build plugins; they do not provide
-scripted local installation.
 
 ## Choose skills and guidance
 
@@ -68,9 +62,7 @@ it a standing instruction.
 
 Keep the checkout available: internal modules link back to it. Editing a module
 takes effect on its next load without refreshing. Changes to selected settings
-or storage require reviewed apply. Configure, refresh, and migration preserve
-each provider's separate guidance preferences. Existing combined coding and
-documentation preferences initially apply to both controls.
+or storage require reviewed apply. Each agent has its own guidance preferences.
 
 ## Installed files and checkout lifetime
 
@@ -86,57 +78,9 @@ require the checkout and load its current guidance each session. Keep the
 checkout and its saved `config/` state to run the manager. Provider-home
 overrides still select destinations.
 
-Legacy linked installations require their original checkout until you review
-and apply migration to owned copies. Save and
-Uninstall refuse linked skills; use the separate migration action first.
-
-The TUI preserves:
-
-- The `config/settings.env` preferences and legacy inventory readability.
-- Provider paths and home overrides.
-- Existing ownership markers.
-
-Settings are read as data
-without shell evaluation. Change preferences through Settings; avoid editing
-state files directly. Inventory records observations and cannot grant ownership
-of user files.
-
-## Migrate linked installations
-
-Migration converts the linked layout created by the previous Go installer into
-owned Development copies. It preserves saved provider choices, requested skills,
-retained and required helpers, guidance settings, and Markdown output preferences.
-It uses the current checkout and can update rendered instructions during conversion.
-Source switching is outside migration.
-
-1. Back up the managed skill directories, provider guidance files and their
-   ownership markers, and both files under `config/` together.
-2. Keep the original checkout available and start the current TUI from it.
-3. Choose **Migrate linked installation**. Review every conversion path and the
-   saved preferences. Page Up and Page Down scroll long previews.
-4. Press `y` to apply. ↵, No, Esc, and Backspace cancel without writes.
-5. Start a new agent session. Future source edits require a reviewed refresh.
-
-Supported linked skills have real directories, a regular rendered `SKILL.md`,
-an exact checkout marker with its manifest checksum, and individual resource
-links to canonical paths in this checkout. Nested resources and Codex adapter
-links are supported. Saved settings and inventory must match the installed
-selection and current dependency closure. Mixed copied and linked installations
-are supported; migration keeps verified copied skills unchanged.
-
-Missing state, unavailable selections, altered manifests, missing or unexpected
-resources, foreign targets, and symlinked destination parents block conversion.
-The diagnostic identifies the affected path. Refusal preserves both providers
-and their state. Keep the checkout available while resolving the diagnostic;
-inventory alone cannot authorize adopting user content.
-
-Apply rechecks the review under the installation lock. Changes to source,
-installed links, guidance, or saved state require a new preview. Failed or
-cancelled apply restores the old links, guidance, modes, and both state files.
-If rollback fails, retain the reported recovery directory and restore the
-complete pre-migration provider and state backup before retrying. Reverting the
-manager does not reverse migration; use the matching copied-format manager or
-restore the complete backup. Do not downgrade ownership records in place.
+The manager saves your preferences and the inventory of installed skills together in
+`config/state.json`. Change preferences through Settings. Before updating or removing
+installed files, the manager verifies ownership at the provider destination.
 
 ## Markdown output
 
@@ -150,21 +94,14 @@ keep artifacts with each project. Explicit user paths take precedence.
 Slugs use lowercase names with unsafe characters replaced by `-`; detached
 HEADs use `detached-<short-sha>`.
 
-The location is shared by all providers. The saved **Separate by LLM**
-toggle appends `/codex/` or `/claude/` and defaults to off. Changing the enabled
-providers does not change this preference.
-
-Changing the output location does not move existing artifacts. Uninstall does
-not delete them. When a skill consumes earlier workflow output, it checks:
+All agents use the same location. Changing it leaves existing artifacts in
+place. When a skill consumes earlier workflow output, it checks:
 
 1. An explicit path.
 2. The current repository and branch's producer-skill directory.
 3. Its configured shared-directory equivalent.
-4. Previous branch/skill layouts beneath the same root.
-5. A documented legacy location.
 
-At each location, consider shared artifacts and provider subdirectories together.
-Ask when multiple artifacts match; do not prefer the current provider.
+Ask when multiple artifacts match.
 
 ## Develop and refresh without committing
 
@@ -197,9 +134,7 @@ ownership conflicts also require attention before apply.
 
 Pull upstream changes separately with `git pull --ff-only` when wanted. Review
 reads current source and does not pull. A stale review requires another
-preview through **Save** using the preserved draft, or through
-**Migrate linked installation**, as appropriate. A new preview never applies
-automatically. Installation rollback cannot undo checkout changes.
+preview through **Save** using the preserved draft. Apply requires confirmation.
 
 Committed, eligible versioned snapshots for a later lifecycle workflow are
 future work. Existing native plugin build and publication tools remain a
@@ -220,11 +155,6 @@ Failed operations restore provider files and saved state together. Wait for
 installation or rollback to finish. If recovery fails, the error reports retained
 backup paths for manual recovery. Filesystem rollback does not cover machine
 loss or uncatchable termination.
-
-Copied ownership and inventory use schema version 2. Before reverting to a
-manager that only understands linked installations, uninstall copied content
-with the matching manager or restore a complete provider and state backup from
-before installation. Do not downgrade ownership records in place.
 
 ## Uninstall local skills
 

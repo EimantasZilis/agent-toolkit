@@ -12,7 +12,7 @@ installation. Explicit repository requirements remain binding.
 
 Use the planning README as the sole entrypoint. Resolve an explicit plan path
 first, otherwise use the current branch's managed `ticket-to-plan` output
-directory and then legacy `docs/planning/`. Use `plan-execution-conventions`
+directory. Use `plan-execution-conventions`
 when available. Otherwise the README indexes phase files, [ ] means pending,
 [-] active, and [x] complete; units are ordered, scoped changes with validation.
 

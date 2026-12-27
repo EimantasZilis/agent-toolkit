@@ -5,28 +5,38 @@ description: Apply language-agnostic standards when writing, refactoring, or rev
 
 # Generic coding standards
 
-## Scope and mode
+## Choose a mode
 
-Follow repository rules, configured checks, and mandatory dependencies first.
-Stay within the requested scope. These limits also apply to integrated skills.
+Follow repository conventions and mandatory requirements within the requested
+scope. Apply the same scope and permissions to every reference and skill.
 
-- **Implementation** — Edit and verify the requested change. Skip unrelated cleanup.
-- **Review** — Leave files untouched. In static reviews, also skip code execution and project checks.
+- **Implementation** applies when asked to write, edit, or refactor code. Make
+  the requested change, review the resulting diff, and verify it.
+- **Review** applies when asked to assess code or report findings. Leave files
+  untouched. By default, inspect source, tests, and available check results.
+  Execute project code or checks only when the user or governing workflow
+  authorizes execution. Use read-only checks in review, including any
+  formatter's check mode.
 
-Use only relevant installed language and framework skills. Before editing or
-reviewing, read each selected skill in full, load its required references for
-the task, and name the exact references loaded. Report missing or unreadable
-required references. For absent optional skills, silently follow local
-conventions and checks. Integrations grant no extra permissions.
+## Load relevant guidance
 
-## Investigate proportionately
+| Task context | Reference |
+| --- | --- |
+| Adding behavior or a file, changing ownership, or tracing a rule across modules | [Ownership](references/ownership.md) |
+| Implementing or reviewing a directory or package reorganization | [Directory layout](references/directory-layout.md) |
+
+Load each reference whose context applies. Read the full entrypoint of each
+relevant installed language or framework skill, then load the references its
+routing selects for the task. Name the exact references loaded before editing
+or reviewing. Report missing or unreadable required references. If an optional
+skill is absent, silently use local conventions and mode-appropriate checks.
+
+## Shared standards
 
 Start with the enclosing unit. Trace callers, tests, and neighboring modules
-only as needed to clarify behavior and risks. For shared rules, search by
-domain terms, conditions, and outputs as well as names. Consult history only
-if ownership or rationale remains unclear.
-
-## Keep decisions simple
+as needed to clarify behavior and risk. For shared rules, search by domain
+terms, conditions, and outputs as well as names. Consult history when
+ownership or rationale remains unclear.
 
 Choose the smallest complete change. Reuse existing operations and remove
 superseded logic. Require a concrete need for new abstractions, dependencies,
@@ -38,10 +48,8 @@ separate. For example, invoice preview and checkout share discount calculation
 but own rendering and charging respectively. Refunds honor the original sale's
 discount even when today's calculation matches.
 
-## Organize responsibilities
-
-Assess the whole unit after the change. Respect project limits and use size
-as a cue to inspect cohesion.
+Assess cohesion in the enclosing unit and respect project size limits. Use
+size as a cue to inspect responsibilities.
 
 | Scope | Signal | Possible change |
 | --- | --- | --- |
@@ -54,9 +62,7 @@ Avoid splits that add forwarding calls, pass most local state around, or hide
 execution order. When callers need different flags, share only the common
 decision. Separate policy from storage and transport when they vary independently.
 Expose only what callers need. Preserve promised inputs, results, failures,
-and effects when substituting implementations.
-
-## Readability, state, and failures
+and side effects unless the requested change alters those guarantees.
 
 - Check names at call sites. Use domain terms, local casing, clear predicates,
   and explicit units where needed. Preserve external names unless in scope.
@@ -69,20 +75,22 @@ and effects when substituting implementations.
   and name complex decisions.
 - Keep mutable state with its owner. Avoid hidden input or shared state
   mutations and repurposing variables across stages.
-- Account for caller guarantees. Guard against likely or high-impact failures.
+- Guard against likely or high-impact failures.
   Recover where possible. Otherwise propagate errors with diagnostic context.
   Avoid silent fallbacks.
+- Trace normal and high-risk paths. Check that relevant tests cover observable
+  outcomes and meaningful failures independently of private helpers and
+  incidental call sequences.
 
-## Verify implementation changes
+## Complete implementation
 
-Capture unclear behavior with focused tests before refactoring. Test observable
-outcomes and meaningful failures without relying on private helpers or
-incidental call sequences.
+If existing tests leave a specific regression risk unclear, use focused tests
+to capture observable behavior before refactoring.
 
 Verify incrementally where risk warrants it. Review the full in-scope diff
 for duplication, obsolete branches, unclear flow, and misplaced responsibilities.
-Trace normal and high-risk paths. Run applicable project checks, reuse equivalent
-results still valid for the current changes, and report verification gaps.
+Run applicable project checks, reuse equivalent results still valid for the
+current changes, and report verification gaps.
 
 ## Report review findings
 

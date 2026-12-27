@@ -95,6 +95,8 @@ func TestInvalidRegistries(t *testing.T) {
 		{"bundles.txt", "starter unknown\n"},
 		{"bundles.txt", "all one\nstarter one\n"},
 		{"bundles.txt", "starter one\nstarter two\n"},
+		{"bundles.txt", "starter one one\n"},
+		{"dependencies.txt", "one two two\n"},
 		{"dependencies.txt", "one unknown\n"},
 		{"dependencies.txt", "one\n"},
 		{"markdown-output-skills.txt", "one\none\n"},

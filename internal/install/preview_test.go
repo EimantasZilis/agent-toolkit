@@ -2,8 +2,10 @@ package install
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -40,62 +42,15 @@ func write(t *testing.T, path, text string) {
 
 func saveFixture(t *testing.T, s *Service, settings Settings, applied map[string][]string) {
 	t.Helper()
-	data := settingsBytes(settings)
-	inv, err := inventoryBytes(data, applied)
+	_, source, err := s.captureSource()
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(s.Root, "config/settings.env"), string(data))
-	write(t, filepath.Join(s.Root, "config/inventory.json"), string(inv))
-}
-
-func installedFixture(t *testing.T, s *Service, provider, name string, settings Settings, selected []string) string {
-	t.Helper()
-	c, err := s.Catalog()
+	data, err := stateBytes(settings, applied, source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	skill, err := c.Lookup(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	root, _ := s.destinations(provider)
-	path := filepath.Join(root, name)
-	manifest, err := expectedManifest(c, name, provider, root, settings, selected)
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, filepath.Join(path, "SKILL.md"), manifest)
-	write(t, filepath.Join(path, markerName), s.Root+"\nSKILL.md "+digest([]byte(manifest))+"\n")
-	err = filepath.WalkDir(skill.Source, func(source string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() || source == filepath.Join(skill.Source, "SKILL.md") {
-			return nil
-		}
-		rel, err := filepath.Rel(skill.Source, source)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(path, rel)
-		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-			return err
-		}
-		return os.Symlink(source, target)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if provider == "codex" && skill.CodexAdapter != "" {
-		if err := os.MkdirAll(filepath.Join(path, "agents"), 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(skill.CodexAdapter, filepath.Join(path, "agents/openai.yaml")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return path
+	write(t, filepath.Join(s.Root, "config/state.json"), string(data))
 }
 
 func TestFreshPreviewIsReadOnly(t *testing.T) {
@@ -108,7 +63,12 @@ func TestFreshPreviewIsReadOnly(t *testing.T) {
 	if status.Installed {
 		t.Fatal("fresh installation reported saved state")
 	}
-	p, err := s.Preview(ctx, Request{Intent: Configure, Desired: Settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}}})
+	p, err := s.Preview(ctx, Request{Intent: Configure, Desired: Settings{
+		Providers: []string{"codex"},
+		ByProvider: map[string]ProviderSettings{
+			"codex": {Requested: []string{"commit-message"}},
+		},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,20 +87,27 @@ func TestFreshPreviewIsReadOnly(t *testing.T) {
 
 func TestSavedStateRoundTripAndRetainedHelpers(t *testing.T) {
 	s := testService(t)
-	settings := Settings{Providers: []string{"claude", "codex"}, Requested: []string{"ticket-to-plan"}, Output: filepath.Join(t.TempDir(), `space "quoted" $(touch NEVER)`), FullTemplate: true}
+	settings := Settings{
+		Providers: []string{"claude", "codex"},
+		Output:    filepath.Join(t.TempDir(), `space "quoted" $(touch NEVER)`),
+		ByProvider: map[string]ProviderSettings{
+			"claude": {Requested: []string{"ticket-to-plan"}, FullTemplate: true, Documentation: true},
+			"codex":  {Requested: []string{"ticket-to-plan"}, FullTemplate: true, Documentation: true},
+		},
+	}
 	saveFixture(t, s, settings, map[string][]string{"codex": {"ticket-to-plan", "plan-review"}, "claude": {}})
 	got, err := s.Status(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(settingsBytes(got.Desired)) != string(settingsBytes(settings)) {
+	if !reflect.DeepEqual(got.Desired, settings) {
 		t.Fatalf("state = %+v, want %+v", got.Desired, settings)
 	}
-	p, err := s.Preview(context.Background(), Request{Intent: Configure, Desired: Settings{Providers: []string{"codex"}}})
+	p, err := s.Preview(context.Background(), Request{Intent: Configure, Desired: Settings{Providers: []string{"codex"}, ByProvider: map[string]ProviderSettings{"codex": {}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !contains(p.Desired.Retained, "plan-review") {
+	if !contains(p.Desired.ByProvider["codex"].Retained, "plan-review") {
 		t.Fatal(p.Desired)
 	}
 	if exists(filepath.Join(s.Root, "NEVER")) {
@@ -152,7 +119,12 @@ func TestManifestOwnershipAndResources(t *testing.T) {
 	for _, change := range []string{"keep", "modified", "unrelated", "missing", "dangling", "symlink"} {
 		t.Run(change, func(t *testing.T) {
 			s := testService(t)
-			settings := Settings{Providers: []string{"codex"}, Requested: []string{"python-standards"}}
+			settings := Settings{
+				Providers: []string{"codex"},
+				ByProvider: map[string]ProviderSettings{
+					"codex": {Requested: []string{"python-standards"}},
+				},
+			}
 			applyFor(t, s, previewFor(t, s, Request{Intent: Configure, Desired: settings}))
 			root, _ := s.destinations("codex")
 			path := filepath.Join(root, "python-standards")
@@ -198,9 +170,9 @@ func TestManifestOwnershipAndResources(t *testing.T) {
 
 func TestGuidanceAndUninstall(t *testing.T) {
 	s := testService(t)
-	settings := Settings{Providers: []string{"codex"}, Concise: true}
+	settings := Settings{Providers: []string{"codex"}, ByProvider: map[string]ProviderSettings{"codex": {Concise: true}}}
 	_, path := s.destinations("codex")
-	block, err := s.guidanceBlockFrom(s.Root, "codex", settings)
+	block, err := s.guidanceBlockFrom(s.Root, "codex", settings.ForProvider("codex"), settings.Output)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,32 +196,39 @@ func TestGuidanceAndUninstall(t *testing.T) {
 }
 
 func TestMalformedStateAndUnsafeRoots(t *testing.T) {
-	for _, change := range []string{"pair", "version", "boolean", "duplicate", "inventory", "inventory-trailing", "state-link", "provider-link", "unknown-refresh"} {
+	for _, change := range []string{"missing settings", "boolean", "unknown field", "missing inventory", "trailing", "state-link", "provider-link", "unknown-refresh"} {
 		t.Run(change, func(t *testing.T) {
 			s := testService(t)
-			settings := Settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}}
+			settings := Settings{
+				Providers: []string{"codex"},
+				ByProvider: map[string]ProviderSettings{
+					"codex": {Requested: []string{"commit-message"}},
+				},
+			}
 			saveFixture(t, s, settings, map[string][]string{"codex": {}, "claude": {}})
-			path := filepath.Join(s.Root, "config/settings.env")
+			path := filepath.Join(s.Root, "config/state.json")
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
 			switch change {
-			case "pair":
-				if err := os.Remove(path); err != nil {
+			case "missing settings", "missing inventory":
+				var sections map[string]json.RawMessage
+				if err := json.Unmarshal(data, &sections); err != nil {
 					t.Fatal(err)
 				}
-			case "version":
-				write(t, path, strings.Replace(string(settingsBytes(settings)), "STATE_VERSION=1", "STATE_VERSION=2", 1))
-			case "boolean":
-				write(t, path, strings.Replace(string(settingsBytes(settings)), "CONCISE_OUTPUT=false", "CONCISE_OUTPUT=wrong", 1))
-			case "duplicate":
-				write(t, path, string(settingsBytes(settings))+"PROVIDERS=claude\n")
-			case "inventory":
-				write(t, filepath.Join(s.Root, "config/inventory.json"), "{}")
-			case "inventory-trailing":
-				inventoryPath := filepath.Join(s.Root, "config/inventory.json")
-				data, err := os.ReadFile(inventoryPath)
+				delete(sections, strings.TrimPrefix(change, "missing "))
+				updated, err := json.Marshal(sections)
 				if err != nil {
 					t.Fatal(err)
 				}
-				write(t, inventoryPath, string(data)+"{}")
+				write(t, path, string(updated))
+			case "boolean":
+				write(t, path, strings.Replace(string(data), `"concise": false`, `"concise": "wrong"`, 1))
+			case "unknown field":
+				write(t, path, strings.Replace(string(data), `"concise":`, `"typo":`, 1))
+			case "trailing":
+				write(t, path, string(data)+"{}")
 			case "state-link":
 				if err := os.Rename(path, path+".original"); err != nil {
 					t.Fatal(err)
@@ -265,7 +244,7 @@ func TestMalformedStateAndUnsafeRoots(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "unknown-refresh":
-				settings.Requested = []string{"removed-skill"}
+				settings.ByProvider["codex"] = ProviderSettings{Requested: []string{"removed-skill"}}
 				saveFixture(t, s, settings, map[string][]string{"codex": {}, "claude": {}})
 			}
 			p, err := s.Preview(context.Background(), Request{Intent: Refresh})

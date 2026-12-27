@@ -16,13 +16,15 @@ a change, implement it, and prepare a pull request, including its description.
 A separate guide covers reviewing a pull request. Start at the stage whose
 input you already have.
 
+<!-- workflow-index:start -->
 | Workflow | Skill sequence |
 | --- | --- |
 | Scope a feature | `quick-plan` (optional) → `requirements-to-tickets` |
-| Plan a change | `ticket-context` (optional) → `ticket-to-plan` → `plan-review` (optional repeat review) |
+| Plan a change | `ticket-context` (optional) → `ticket-to-plan` → `plan-review` (optional) |
 | Implement a plan | `next-commit` → `commit-message`, or `next-phase` |
 | Prepare a pull request | `review-branch` → `test-cases` → `pr-description` |
 | Review a pull request | `review-branch` → `pr-comment` |
+<!-- workflow-index:end -->
 
 `ticket-to-plan` includes the initial `plan-review` checkpoint. Invoke
 `plan-review` separately after revisions or when another readiness check is
@@ -35,6 +37,10 @@ To catch those risks during both implementation and review,
 `generic-coding-standards` checks whether names make sense at the call site,
 which code owns each rule, what state changes, how failures reach callers,
 and whether tests cover observable outcomes.
+
+Implementation mode edits and verifies the requested change. Review mode
+defaults to static inspection and reports findings. Both modes load focused
+guidance when the task involves code ownership or a directory reorganization.
 
 For example, an invoice preview and checkout must agree on the discount.
 Calculating it in one place keeps the two totals consistent when the policy

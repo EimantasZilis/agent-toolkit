@@ -2,17 +2,13 @@ package install
 
 import (
 	"bytes"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/EimantasZilis/agent-toolkit/internal/catalog"
 )
 
-func (s *Service) contentChanges(p Preview, legacy *catalog.Catalog) ([]ContentChange, error) {
+func (s *Service) contentChanges(p Preview) ([]ContentChange, error) {
 	var changes []ContentChange
 	for _, op := range p.Operations {
 		if op.Action == "conflict" || op.Action == "keep" {
@@ -27,16 +23,8 @@ func (s *Service) contentChanges(p Preview, legacy *catalog.Catalog) ([]ContentC
 			continue
 		}
 		var before payload
-		links := map[string]bool{}
 		var err error
-		if op.Action == "convert" {
-			// Revalidate before reading any supported link. Never use readTree on a
-			// legacy tree: only this reader may inspect validated resource targets.
-			if err := s.validateLegacy(legacy, op.Provider, op.Name); err != nil {
-				return nil, err
-			}
-			before, links, err = readLegacyReview(op.Path)
-		} else if op.Action != "install" {
+		if op.Action != "install" {
 			if !s.safeCopied(op.Path) {
 				return nil, problem("ownership_conflict", op.Path, "copied content changed during review")
 			}
@@ -61,9 +49,6 @@ func (s *Service) contentChanges(p Preview, legacy *catalog.Catalog) ([]ContentC
 			old, oldOK := before[name]
 			next, nextOK := after[name]
 			a, b := contentState(old, oldOK), contentState(next, nextOK)
-			if links[name] {
-				a.Type = "symlink"
-			}
 			if sameContent(a, b) {
 				continue
 			}
@@ -77,43 +62,6 @@ func (s *Service) contentChanges(p Preview, legacy *catalog.Catalog) ([]ContentC
 		return changes[i].Path < changes[j].Path
 	})
 	return changes, nil
-}
-
-func readLegacyReview(root string) (payload, map[string]bool, error) {
-	files, links := payload{}, map[string]bool{}
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if path == root {
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		if rel == markerName {
-			return nil
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		item := payloadFile{Mode: info.Mode().Perm(), Directory: info.IsDir()}
-		if !item.Directory {
-			// validateLegacy has checked exact link text, canonical regular targets,
-			// and all directory ancestors. The final revision check seals these reads.
-			item.Data, err = os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-		}
-		rel = filepath.ToSlash(rel)
-		files[rel] = item
-		links[rel] = info.Mode()&os.ModeSymlink != 0
-		return nil
-	})
-	return files, links, err
 }
 
 func contentState(item payloadFile, present bool) *ContentState {
@@ -145,9 +93,6 @@ func describeChange(op Operation, path string, before, after *ContentState, old,
 		change.Kind = "removed"
 	case before.Type != after.Type:
 		change.Kind = "replaced"
-		if before.Type == "symlink" {
-			change.Kind = "converted"
-		}
 	case before.SHA256 == after.SHA256:
 		change.Kind = "mode"
 	}

@@ -27,19 +27,11 @@ func newTransaction(fail func(string) error) (*transaction, error) {
 	return &transaction{root: root, fail: fail}, nil
 }
 
-// copyPath preserves regular files, modes, directories and link identities;
-// it never follows links or opens special files.
+// copyPath backs up regular files and directories with their permissions.
 func copyPath(source, target string) error {
 	info, err := os.Lstat(source)
 	if err != nil {
 		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		link, err := os.Readlink(source)
-		if err != nil {
-			return err
-		}
-		return os.Symlink(link, target)
 	}
 	if info.IsDir() {
 		if err := os.Mkdir(target, 0700); err != nil {

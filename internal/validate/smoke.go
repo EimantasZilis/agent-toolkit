@@ -72,15 +72,16 @@ func SmokeSource(ctx context.Context, source string) error {
 	}
 	for _, title := range []string{"agent-toolkit", "SourceChanged"} {
 		if title == "SourceChanged" {
-			path := filepath.Join(root, "internal/tui/view.go")
+			path := filepath.Join(root, "internal/tui/internal/screen/view.go")
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return err
 			}
-			if !strings.Contains(string(data), "agent-toolkit") {
+			const headerLiteral = `"agent-toolkit: "`
+			if !strings.Contains(string(data), headerLiteral) {
 				return fmt.Errorf("source smoke title fixture is missing")
 			}
-			if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "agent-toolkit", title)), 0644); err != nil {
+			if err := os.WriteFile(path, []byte(strings.Replace(string(data), headerLiteral, fmt.Sprintf("%q", title+": "), 1)), 0644); err != nil {
 				return err
 			}
 		}

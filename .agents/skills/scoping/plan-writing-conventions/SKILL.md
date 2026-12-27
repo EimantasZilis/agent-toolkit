@@ -8,8 +8,7 @@ description: Define the structure, scope, validation, and risk treatment of phas
 The feature README is the index and source of truth. Unless the user supplies
 an explicit path, planning lives under a date-slugged directory beneath the
 installed Markdown output policy's `ticket-to-plan` skill directory, with a
-README and one file per phase. Legacy plans under `docs/planning/` remain valid
-when explicitly supplied or when no managed plan can be found. The README
+README and one file per phase. The README
 contains Goal, Context, Out of scope, Assumptions, Phases, and Risks; workflow
 instructions live in the skills.
 

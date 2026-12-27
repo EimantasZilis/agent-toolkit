@@ -1,6 +1,6 @@
 # Local management TUI
 
-Run `make run` to configure, refresh, migrate, or uninstall local skills for Codex and
+Run `make run` to configure, refresh, or uninstall local skills for Codex and
 Claude Code. The TUI previews paths and changes before applying them. Native
 plugins remain managed separately by each provider.
 
@@ -46,7 +46,6 @@ Open **Settings → Agents**, choose Codex or Claude Code, then **Global setting
 or **Remove toolkit from this agent**. Adding uses manual skill selection and keeps
 existing agents' preferences. Removing the last agent performs complete uninstall.
 Agent removal removes toolkit content, preserving the agent application.
-**Settings → Agents** offers linked-install migration when applicable.
 **Settings → Uninstall** opens **Review changes** with removal staged for all agents.
 Cancel returns to Settings without removing anything.
 
@@ -65,12 +64,12 @@ with Save, Discard, or Cancel. Saving returns to the agent menu.
 Markdown storage remains shared across agents. Agents also offers `v` for source
 and storage details.
 Supporting details use muted text; selected actions have a visible
-marker. Home, workflow navigation and steps, agent menus, and Settings navigation
+marker. Home, workflow navigation, agent menus, and Settings navigation
 use labelled tables with action and description columns. Within a workflow guide,
-the step list shows skill names and brief descriptions; the preview gives the full
-step details. Descriptions use
-regular-weight muted text. At narrow widths, each description sits below its
-label, indented two spaces beyond it; wrapped lines retain that indentation.
+the step list shows skill names, and the preview shows the selected step's details.
+Table descriptions use regular-weight muted text. At narrow widths, each table
+description sits below its label, indented two spaces beyond it. Wrapped lines
+retain that indentation.
 Labels and descriptions wrap without truncation. Status and selection remain
 understandable without colour.
 
@@ -110,19 +109,11 @@ steps. Choose **Local repo** to keep generated files alongside the code for
 review and version control. Choose **External path** (recommended) to keep
 generated files outside repositories, organized by repository, skill, and branch.
 It displays `<global-path>/<repo>/<skill>/<branch>/` for external storage and
-`<repo-root>/<skill>/<branch>/` for repo-local storage. Existing settings that
-separate artifacts into `/codex/` or `/claude/` folders retain their layout.
-Installation details and review show the saved layout.
+`<repo-root>/<skill>/<branch>/` for repo-local storage. Installation details and
+review show the saved layout.
 
-Existing artifacts stay in place. Discovery checks shared and provider folders
-together, then previous branch/skill layouts. Multiple plausible matches require
-a choice. Artifacts beneath a replaced root require an explicit path.
-
-Configure saves shared storage in version 4 settings. Older settings remain
-readable without writes. When provider locations agree, Configure reuses that
-location. Otherwise choose one shared location in Settings before saving.
-Linked-install migration preserves legacy preferences until Save
-applies the shared policy.
+Existing artifacts stay in place. Provide an explicit path to use an artifact
+outside the configured locations.
 
 | Control | Action |
 | --- | --- |
@@ -144,7 +135,7 @@ screen. The message has padding inside the border, with shortcuts in a separate
 bottom banner. Press `s` to save, `d` to discard, or Esc to cancel.
 
 Errors preserve your draft. Conflicts show the affected paths and stop apply.
-The conflict screen starts with the reason and any migration guidance. Use
+The conflict screen starts with the cause and recovery guidance. Use
 Up/Down or Page Up/Page Down to scroll paths, then ↵, Esc, or Backspace to return
 without applying changes.
 Wait for installation or rollback to finish before quitting. Handled signals
@@ -167,7 +158,7 @@ Partially selected categories use `[-]` without selection counts. Review keeps i
   follow the same rules as category selection.
 - **Settings — storage:** choose one repo-local or external absolute path for all
   providers. Output is grouped by skill and branch, with repository first for
-  external output. Optionally separate artifacts by provider.
+  external output.
 - **Settings → Agents → [agent] → Global settings:** control coding guidance, documentation guidance,
   and concise replies independently for each provider. Global `AGENTS.md` and
   `CLAUDE.md` files route agents to the selected instructions before working.
@@ -178,8 +169,7 @@ Partially selected categories use `[-]` without selection counts. Review keeps i
   always apply, including with repo-local storage and other guidance disabled.
   The installed summary shows instruction targets and the effective location.
   Keep the checkout available; edits apply on the next load without refreshing.
-  Changes to enabled settings or storage require reviewed apply. Reviews and
-  migration preserve each provider's separate preferences.
+  Changes to enabled settings or storage require reviewed apply.
 
 Removing skills or providers and creating an output directory are disclosed in
 the review and included in its single explicit Apply confirmation. ↵, No, Esc, and Backspace cancel; the default is No. Apply checks that
@@ -232,45 +222,11 @@ installed files, changed modes, missing files, and unexpected content cause
 ownership conflicts. Installation rollback cannot undo checkout changes.
 
 If source, destination, or saved state changes after review, apply refuses.
-Choose **Save** (`s`) to review changes again with the draft preserved. Migration retries
-through **Migrate linked installation**. Each new preview requires confirmation.
+Choose **Save** (`s`) to review changes again with the draft preserved. Apply
+requires confirmation.
 
 Committed, eligible versioned snapshots belong to future lifecycle work. They
 are separate from the existing [native plugin tools](native-packages.md).
-
-## Migrate a linked installation
-
-Saved linked installations offer **Migrate linked installation** in the
-Settings → Agents menu. Migration is a separate review; Save and Uninstall never convert links automatically.
-
-1. Back up managed provider directories, guidance and its markers, and both
-   saved state files together. Keep the original checkout available.
-2. Choose **Migrate linked installation**. Review link-to-copy changes,
-   destinations, and pending managed guidance and settings changes.
-   Unchanged saved preferences are omitted. Use Page Up and Page Down to inspect long previews.
-3. Press `y` to convert. ↵, No, Esc, and Backspace cancel without writes.
-4. Start a new agent session after successful conversion.
-
-The supported layout is the previous Go installer's real skill directories,
-checksummed rendered manifests, and individual resource and Codex adapter links
-into this checkout. Migration requires intact saved settings and inventory.
-It preserves preferences and the dependency closure. It uses the current
-Development checkout; source switching is outside this action. Missing output
-directories are left alone. In mixed installations, verified copied skills stay
-unchanged while linked skills become complete copies.
-
-Altered manifests, missing or extra resources, foreign links, symlinked parents,
-unavailable skills, and changed dependency selections block migration. Diagnostics
-identify the affected path and preserve the linked installation. Restore matching
-source/state or resolve the affected path, then choose migration again. A stale
-preview also requires another review.
-
-Failure or cancellation during apply restores old links, modes, guidance, and
-both state files. If rollback fails, keep the reported recovery backups and
-restore the complete pre-migration provider/state backup. Reverting manager code
-does not undo conversion. Use the copied-format manager or restore the full
-backup; do not downgrade ownership records in place. After conversion, checkout
-resource edits take effect only through normal reviewed refresh.
 
 ## Uninstall
 
@@ -284,17 +240,11 @@ Keep the checkout and saved state to manage copied installations.
 
 ## Saved state and supported entry point
 
-Settings and provider-home overrides retain their existing formats. Copied
-installations use version 2 ownership and inventory records, including the
-canonical Development checkout and a digest of current `.agents/` inputs.
-Legacy records remain readable. Conversion requires a separate migration review
-and independent verification of every linked skill.
-The TUI reads saved values as data without shell evaluation. Save
-previews pending preferences and updates to installed content.
-
-Local management uses the TUI. The former Bash scripts and installation, update,
-and uninstall Make targets have been removed. See [INSTALL.md](../../INSTALL.md)
-for installation paths, output rules, and recovery.
+The TUI reads version 5 settings as data without shell evaluation. Copied
+installations use version 2 ownership records and version 3 inventory records.
+Both record the canonical Development checkout and a digest of the
+`.agents/` inputs used for the installation. See
+[INSTALL.md](../../INSTALL.md) for installation paths, storage rules, and recovery.
 
 Review includes pending selections and content updates together. Cancelling preserves
 the draft. The footer keeps an unsaved-configuration indicator alongside notices.
@@ -330,10 +280,9 @@ Requirements describe what each skill uses; returns describe its result.
 For example, `ticket-context` returns a context brief that `ticket-to-plan`
 can use alongside the ticket.
 
-Each workflow step has a description beside its skill name, or underneath it
-when columns cannot fit. Example prompts appear in the same guide. Workflow skill
-installation status stays visible below the guide. Short layouts combine the
-missing skill counts across agents to preserve room for the guide and preview.
+Workflow skill installation status stays visible below the guide. Short layouts
+combine the missing skill counts across agents to preserve room for the guide
+and preview.
 For configured installations, keyboard help shows
 Enter to set up required skills.
 The status says whether all workflow skills are installed or how many are

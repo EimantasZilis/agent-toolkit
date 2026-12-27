@@ -12,7 +12,12 @@ import (
 func TestReportedNativeOverlapIncludesRequiredHelpers(t *testing.T) {
 	s := testService(t)
 	s.NativeInventory = "testdata/codex-inventory.json"
-	p := previewFor(t, s, Request{Intent: Configure, Desired: Settings{Providers: []string{"codex"}, Requested: []string{"ticket-to-plan"}}})
+	p := previewFor(t, s, Request{Intent: Configure, Desired: Settings{
+		Providers: []string{"codex"},
+		ByProvider: map[string]ProviderSettings{
+			"codex": {Requested: []string{"ticket-to-plan"}},
+		},
+	}})
 	want := []string{"plan-review", "ticket-to-plan"}
 	if !reflect.DeepEqual(p.Native.Overlaps, want) {
 		t.Fatalf("preview overlap = %v", p.Native)
@@ -25,7 +30,14 @@ func TestReportedNativeOverlapIncludesRequiredHelpers(t *testing.T) {
 
 func TestRefreshPreservesPreferencesAndChangedSource(t *testing.T) {
 	s := testService(t)
-	settings := Settings{Providers: []string{"codex", "claude"}, Requested: []string{"ticket-to-plan"}, Output: filepath.Join(t.TempDir(), `artifacts "quotes" $(touch NEVER); &`), Concise: true, FullTemplate: true}
+	settings := Settings{
+		Providers: []string{"codex", "claude"},
+		Output:    filepath.Join(t.TempDir(), `artifacts "quotes" $(touch NEVER); &`),
+		ByProvider: map[string]ProviderSettings{
+			"codex":  {Requested: []string{"ticket-to-plan"}, Concise: true, FullTemplate: true, Documentation: true},
+			"claude": {Requested: []string{"ticket-to-plan"}, Concise: true, FullTemplate: true, Documentation: true},
+		},
+	}
 	applyFor(t, s, previewFor(t, s, Request{Intent: Configure, Desired: settings}))
 	path := filepath.Join(s.Root, ".agents/skills/scoping/ticket-to-plan/SKILL.md")
 	data, err := os.ReadFile(path)
@@ -35,7 +47,8 @@ func TestRefreshPreservesPreferencesAndChangedSource(t *testing.T) {
 	write(t, path, string(data)+"\nRefreshed source\n")
 	p := previewFor(t, s, Request{Intent: Refresh})
 	status := applyFor(t, s, p)
-	if string(settingsBytes(status.Desired)) != string(settingsBytes(settings)) {
+	settings.Providers = unique(settings.Providers)
+	if !reflect.DeepEqual(status.Desired, settings) {
 		t.Fatalf("refresh lost preferences: %+v", status.Desired)
 	}
 	for _, provider := range []string{"codex", "claude"} {
@@ -52,8 +65,15 @@ func TestRefreshPreservesPreferencesAndChangedSource(t *testing.T) {
 
 func TestRefreshWithoutStateDoesNotInferPreferences(t *testing.T) {
 	s := testService(t)
-	settings := Settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}}
-	installedFixture(t, s, "codex", "commit-message", settings, settings.Requested)
+	settings := Settings{
+		Providers: []string{"codex"},
+		ByProvider: map[string]ProviderSettings{
+			"codex": {Requested: []string{"commit-message"}},
+		},
+	}
+	applyFor(t, s, previewFor(t, s, Request{Desired: settings}))
+	remove(t, filepath.Join(s.Root, "config/state.json"))
+	remove(t, filepath.Join(s.Root, "config"))
 	if _, err := s.Preview(context.Background(), Request{Intent: Refresh}); err == nil {
 		t.Fatal("refresh inferred settings from observed files")
 	}
@@ -67,7 +87,12 @@ func TestInventoryCannotClaimUserContent(t *testing.T) {
 	root, _ := s.destinations("codex")
 	path := filepath.Join(root, "commit-message/SKILL.md")
 	write(t, path, "User skill\n")
-	saveFixture(t, s, Settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}}, map[string][]string{"codex": {"commit-message"}, "claude": {}})
+	saveFixture(t, s, Settings{
+		Providers: []string{"codex"},
+		ByProvider: map[string]ProviderSettings{
+			"codex": {Requested: []string{"commit-message"}},
+		},
+	}, map[string][]string{"codex": {"commit-message"}, "claude": {}})
 	status, err := s.Status(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -93,11 +118,16 @@ func TestInventoryCannotClaimUserContent(t *testing.T) {
 
 func TestDuplicateGuidanceCollapsesAndEditsConflict(t *testing.T) {
 	s := testService(t)
-	settings := Settings{Providers: []string{"codex"}, Requested: []string{"commit-message"}, Concise: true}
+	settings := Settings{
+		Providers: []string{"codex"},
+		ByProvider: map[string]ProviderSettings{
+			"codex": {Requested: []string{"commit-message"}, Concise: true},
+		},
+	}
 	_, path := s.destinations("codex")
 	write(t, path, "User instructions\n")
 	applyFor(t, s, previewFor(t, s, Request{Intent: Configure, Desired: settings}))
-	block, err := s.guidanceBlockFrom(s.Root, "codex", settings)
+	block, err := s.guidanceBlockFrom(s.Root, "codex", settings.ForProvider("codex"), settings.Output)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +144,7 @@ func TestDuplicateGuidanceCollapsesAndEditsConflict(t *testing.T) {
 	if strings.Count(string(data), blockStart) != 1 {
 		t.Fatal("duplicate managed block survived")
 	}
-	write(t, path, string(data)+"\n"+conciseStart+"\nUser-edited loading instructions\n"+conciseEnd+"\n")
+	write(t, path, string(data)+"\n"+blockStart+"\nUser-edited loading instructions\n"+blockEnd+"\n")
 	p, err := s.Preview(context.Background(), Request{Intent: Uninstall})
 	if err != nil {
 		t.Fatal(err)
